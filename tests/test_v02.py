@@ -18,7 +18,7 @@ class V02(unittest.TestCase):
         self.hook('SessionStart');self.hook('SubagentStart',agent='a1');self.hook('SubagentStart',session='s2',agent='a1');self.hook('PreToolUse',agent='a1',tool_name='Bash',tool_input={'secret':'DO_NOT_STORE'});
         a=self.agents();self.assertEqual(len(a),2);self.assertEqual({x['status'] for x in a},{'running'});self.assertEqual(next(x for x in a if x['session_id']=='s1')['tool'],'Bash');self.hook('SubagentStop',agent='a1');self.hook('SessionEnd',session='s2');a=self.agents();self.assertEqual({x['status'] for x in a},{'stopped','interrupted'});self.assertNotIn(b'DO_NOT_STORE',(self.root/'.forgeloop/runtime/state.db').read_bytes())
     def test_install_three_entries_and_conflicts(self):
-        self.assertEqual({x.name for x in self.root.iterdir()},{'.forgeloop','.claude','forgeloop.cmd','AGENTS.md'});(self.root/'.claude/CLAUDE.md').write_text('custom');self.assertNotEqual(support.install(self.root,check=False).returncode,0);self.assertEqual((self.root/'.claude/CLAUDE.md').read_text(),'custom')
+        self.assertEqual({x.name for x in self.root.iterdir()},{'.forgeloop','.claude','forgeloop.cmd','AGENTS.md','.mcp.json'});(self.root/'.claude/CLAUDE.md').write_text('custom');self.assertNotEqual(support.install(self.root,check=False).returncode,0);self.assertEqual((self.root/'.claude/CLAUDE.md').read_text(),'custom')
     def test_dashboard_sse_and_live_state(self):
         self.hook('SubagentStart',agent='a1');p=subprocess.Popen([sys.executable,str(self.root/'.forgeloop/fl.py'),'dashboard','--port','0','--no-browser'],cwd=self.root,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
         try:

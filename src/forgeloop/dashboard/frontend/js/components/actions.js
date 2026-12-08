@@ -114,6 +114,16 @@ export function startButton(s, ctx, { focus = [], label = 'Start working', cls =
   });
 }
 
+/** Start a run focused on one task (the runner's focus start); `extra` is a reason this task cannot start even if the runner can. */
+export function startTaskButton(s, ctx, id, { label = 'Start', cls = 'btn sm', extra = '', dataKey } = {}) {
+  const runtime = chosenRuntime(s);
+  const reason = extra || startBlockReason(s, runtime);
+  return actionButton({
+    key: 'runner', label, iconName: 'play', cls, disabled: !!reason, reason, dataKey: dataKey || `start-${id}`,
+    onClick: () => act(ctx, 'runner', '/api/runner', { action: 'start', runtime, focus: [id] }, () => `Started ${runtimeLabel(runtime)} on ${id}.`),
+  });
+}
+
 export function stopButton(s, ctx, { cls = 'btn btn-danger', dataKey = 'runner-stop' } = {}) {
   return actionButton({
     key: 'runner', label: 'Stop', iconName: 'stop', cls, dataKey,

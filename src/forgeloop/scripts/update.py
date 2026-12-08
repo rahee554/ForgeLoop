@@ -193,6 +193,8 @@ def apply(to, src, dry, mode):
            'removed_upstream_left_in_place': removed_upstream, 'unchanged': len(same)}
     if not dry:
         (P / 'VERSION').write_text(VERSION + '\n', encoding='utf-8')
+        if not source_repo:
+            out['mcp'] = harness.register_mcp(ROOT)  # before configure, which approves the server in settings.json
         harness.record(ROOT, ENGINE, updated + added + same)
         r = subprocess.run([*boot_argv(), 'configure', '--apply'], cwd=ROOT, env={**os.environ, 'FORGELOOP_PROJECT': str(ROOT)}, capture_output=True, text=True)
         out['settings_regenerated'] = r.returncode == 0

@@ -18,6 +18,9 @@ def run(force=False,precommit=False,protect=()):
         try:result=m.clean(ROOT,apply,paths) if cfg['stray_mode']!='off' else {'skipped':'disabled'}
         except subprocess.CalledProcessError:result={'skipped':'not a Git repository'}
         logs=clean_logs(cfg['clean_old_logs']);record={'epoch':time.time(),'strays':result,'logs':logs,'precommit':precommit};atomic(marker,record)
+        import lessons;pruned=lessons.prune(True)['pruned'];lessons.summary(True)
+        from runlog import append
+        append('maintenance.log',f"run{' (pre-commit)' if precommit else ''}: strays candidates={len(result.get('candidates',[]))} deleted={len(result.get('deleted',[]))}{' ('+result['skipped']+')' if result.get('skipped') else ''}; old logs={len(logs['files'])}")
         if result.get('deleted') or logs['files']:event(s,'maintenance',deleted=len(result.get('deleted',[])),logs=len(logs['files']))
         return record
 if __name__=='__main__':print(json.dumps(run(force=True),indent=2))

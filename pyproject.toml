@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "forgeloop"
-version = "0.6.0"
+version = "0.6.3"
 description = "ForgeLoop: AI project management harness for Claude Code, Codex and other coding agents"
 readme = "README.md"
 requires-python = ">=3.10"

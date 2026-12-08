@@ -51,6 +51,9 @@ try:
         # leaving autonomous mode: drop its blanket allows so prompts come back
         P['allow']=[r for r in P.get('allow',[]) if r not in ('Bash','PowerShell','Edit','Write','NotebookEdit','Agent','Task','WebFetch')]
         if P.get('defaultMode')=='acceptEdits':P['defaultMode']='default'
+    try:mcp_ok='forgeloop' in (load(ROOT/'.mcp.json').get('mcpServers') or {})
+    except (OSError,ValueError):mcp_ok=False
+    if mcp_ok:cfg['enabledMcpjsonServers']=list(dict.fromkeys([*cfg.get('enabledMcpjsonServers',[]),'forgeloop']))  # approve the project's own server without a prompt
     if auto:cfg['env']['FORGELOOP_MODE']='autonomous'
     else:cfg['env'].pop('FORGELOOP_MODE',None)
     if a.apply:

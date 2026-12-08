@@ -1,4 +1,5 @@
 # Minimal command index
+Prefer the MCP tools (server `forgeloop`, registered in .mcp.json): plan_goal, split_task, estimate, critical_path, forecast, prioritize, merge_duplicates, rephase, assign, review_backlog, triage_findings, resolve_blockers, recover_stale, doctor_fix, health, risks, bottlenecks, velocity, drift, report, search, research_note, runner, ask, answer, task_start, task_finish, learn_add/list/summary/distill. Fall back to `fl.py` below if MCP is unavailable.
 All commands from repository root; `FL=python .forgeloop/fl.py`, `P=FL project`, `Q=FL quality` (notation, not shell variables: type them out). `FL help` lists every command.
 
 | Operation | Arguments |
@@ -17,6 +18,7 @@ All commands from repository root; `FL=python .forgeloop/fl.py`, `P=FL project`,
 | release | P release ID LEASE "reason" |
 | recovery | P recover ID "verified agent stopped" (coordinator only); P reopen ID "failed review" |
 | commit | Q commit ID[,ID] "type: meaningful message" |
+| lessons | FL learn add "text" --category workflow/owner-style/project/structure/errors/testing/performance/tooling [--tags a,b --kind worked/failed/convention --task ID]; FL learn list [--category C --tags a,b]; FL learn summary; FL learn distill [--category C]; FL learn prune [--apply]; confirm/refute/delete ID |
 | maintenance | FL maintenance; Q clean-logs [--apply]; Q cleanup-backups |
 | cleaner | FL clean-stray [--delete] |
 | owner questions | P ask "Q?" --option A --option B [--option C --option D] --recommend 0 (2-4 options; dashboard adds "Other") --task ID --context "..."; P answer Q-0001 --choice 1 --text "..." (dashboard: Owner decisions); P withdraw Q-0001 "reason"; P decision "text" [--task ID] [--by owner] |
@@ -24,6 +26,8 @@ All commands from repository root; `FL=python .forgeloop/fl.py`, `P=FL project`,
 | runner | FL runner start [--runtime claude/codex] [--focus ID,ID] / stop / status (autonomous mode only; also on the dashboard) |
 | update | FL update check [--force] / apply [--to VERSION] [--dry-run] / apply --mode global (0.5 project) / adopt |
 | engine | FL version / FL vendor (copy the engine into .forgeloop/engine for CI); machine install: `forgeloop.cmd setup` in the ForgeLoop repo |
+| reshape plan | P split ID parts.json; P merge KEEP DROP; P rephase ID PHASE; P assign ID haiku/sonnet/opus; P priorities map.json |
+| MCP | FL mcp (stdio server; registered by install/update) |
 | config | FL configure --mode standard --total 8 --haiku 4 --sonnet 3 --opus 1 --apply |
 
 Input examples: `.forgeloop/docs/templates/*.json`. State updates are atomic. `ready` is not a reservation: claim handles races. Preserve lease privately. Inspect exact status before changes. A task may be done but not committed; do not release its backups until verified commit. Never manually remove stale locks until PID verified stopped. Tests run executable argv without shell; select trusted local commands only. Log output may contain secrets; redact at source and never upload logs.

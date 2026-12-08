@@ -48,6 +48,7 @@
   "testing": {
     "require_registered_test": true,
     "timeout_seconds": 300,
+    "command": null,
     "browser_backend": "playwright-cli",
     "visual_model": "haiku",
     "visual_effort": "low",

@@ -3,14 +3,14 @@
 Each project still runs its own small server (its own ForgeLoop version, plan, locks and token) on a private
 port chosen by the OS. The hub starts it on demand and proxies to it; people only ever use the hub's port.
 """
-import argparse, hashlib, http.client, json, os, socket, subprocess, sys, threading, time, webbrowser
+import argparse, hashlib, http.client, json, os, select, socket, subprocess, sys, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve()
-sys.path[:0] = [str(HERE.parents[2]), str(HERE.parents[1] / 'core')]
-import registry
+sys.path[:0] = [str(HERE.parents[2]), str(HERE.parents[1] / 'core'), str(HERE.parent)]
+import registry, wsproto
 from forgeloop.paths import cli_argv, cli_env
 
 HOP = {'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailers', 'transfer-encoding', 'upgrade', 'host', 'origin', 'content-length'}
@@ -114,7 +114,36 @@ class Handler(BaseHTTPRequestHandler):
             target = ensure(p)
         except OSError as exc:
             self.send_error(502, str(exc)); return
-        self._proxy(target, '/' + parts[3] + (('?' + urlsplit(self.path).query) if urlsplit(self.path).query else ''))
+        rest = '/' + parts[3] + (('?' + urlsplit(self.path).query) if urlsplit(self.path).query else '')
+        if self.command == 'GET' and wsproto.is_upgrade(self.headers):
+            return self._proxy_ws(target, rest)
+        self._proxy(target, rest)
+
+    def _proxy_ws(self, target, rest):
+        """Pass a WebSocket upgrade through to the project's own server and relay bytes both ways until either side closes."""
+        u = urlsplit(target)
+        try:
+            up = socket.create_connection((u.hostname, u.port), timeout=10)
+        except OSError:
+            self.send_error(502, 'project dashboard unreachable'); return
+        head = [f'GET {rest} HTTP/1.1', f'Host: {u.netloc}', f'Origin: {target.rstrip("/")}']
+        head += [f'{k}: {v}' for k, v in self.headers.items() if k.lower() not in ('host', 'origin')]
+        self.close_connection = True
+        client = self.connection
+        try:
+            up.sendall(('\r\n'.join(head) + '\r\n\r\n').encode('latin-1'))
+            up.settimeout(None)
+            while True:
+                ready, _, _ = select.select([client, up], [], [], 30)
+                for s in ready:
+                    data = s.recv(65536)
+                    if not data:
+                        return
+                    (up if s is client else client).sendall(data)
+        except (OSError, ValueError):
+            pass
+        finally:
+            up.close()
 
     def _proxy(self, target, rest):
         u = urlsplit(target)

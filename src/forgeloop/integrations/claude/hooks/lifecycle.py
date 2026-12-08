@@ -11,6 +11,9 @@ try:
     from project import read, stats
     from agent_manager import record
     x = json.load(sys.stdin); record(x)
+    if x.get('hook_event_name') in ('SessionStart', 'SessionEnd', 'SubagentStart', 'SubagentStop', 'Stop', 'PermissionRequest'):
+        from runlog import append
+        append('hooks.log', f"{x.get('hook_event_name')} session={str(x.get('session_id', ''))[:12]} agent={str(x.get('agent_type') or x.get('agent_id') or '')[:40]}")
     if x.get('hook_event_name') in ('SessionStart', 'Stop', 'SubagentStop'):
         from maintenance import run
         try: run()
@@ -50,3 +53,8 @@ except SystemExit:
     pass
 except Exception as exc:
     print('ForgeLoop telemetry: ' + type(exc).__name__, file=sys.stderr)
+    try:
+        from runlog import append
+        append('hooks.log', 'ERROR ' + type(exc).__name__ + ': ' + str(exc)[:200])
+    except Exception:
+        pass

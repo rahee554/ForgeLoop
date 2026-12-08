@@ -110,6 +110,25 @@ def record(dest, engine, files):
                                                  'updated_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())})
 
 
+MCP_ENTRY = {'command': 'python', 'args': ['.forgeloop/fl.py', 'mcp']}
+
+
+def register_mcp(root):
+    """Add the forgeloop MCP server to the project's .mcp.json, keeping any other servers.
+    Returns 'added', 'updated', 'unchanged' or 'invalid' (an unreadable .mcp.json is left alone)."""
+    f = Path(root) / '.mcp.json'
+    data = load_json(f) if f.is_file() else {}
+    if not isinstance(data, dict) or not isinstance(data.get('mcpServers', {}), dict):
+        return 'invalid'
+    servers = data.setdefault('mcpServers', {})
+    cur = servers.get('forgeloop')
+    if cur == MCP_ENTRY:
+        return 'unchanged'
+    servers['forgeloop'] = dict(MCP_ENTRY)
+    write_json(f, data)
+    return 'updated' if cur else 'added'
+
+
 def load_json(p):
     try:
         return json.loads(Path(p).read_text(encoding='utf-8'))

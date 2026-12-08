@@ -50,6 +50,80 @@ export async function post(path, body) {
   throw new Error(serverMessage(await res.text()) || `Request failed (HTTP ${res.status})`);
 }
 
+export async function getJson(path) {
+  const res = await fetch(BASE + path, { cache: 'no-store', signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error(`Request failed (HTTP ${res.status})`);
+  return res.json();
+}
+
+/** Apply a WebSocket delta to a state object; returns a new state (tasks are merged by id). */
+export function applyDelta(state, delta) {
+  const next = { ...state, ...(delta.set || {}) };
+  if (delta.tasks) {
+    const gone = new Set(delta.tasks.remove || []);
+    const byId = new Map((delta.tasks.upsert || []).map((t) => [t.id, t]));
+    const seen = new Set();
+    const merged = state.tasks.filter((t) => !gone.has(t.id)).map((t) => { seen.add(t.id); return byId.get(t.id) || t; });
+    for (const t of byId.values()) if (!seen.has(t.id)) merged.push(t);
+    next.tasks = merged;
+  }
+  return next;
+}
+
+/**
+ * Live updates: a WebSocket (/api/ws: full snapshot, then small deltas, resumable with ?since=seq) that reconnects with
+ * backoff and falls back to the SSE change feed after three failed attempts, retrying the socket in the background.
+ * onState(state) gets each new full state; onState(null) means "something changed, refetch" (SSE).
+ * onStatus({ state: 'live' | 'reconnecting', transport: 'ws' | 'sse' }).
+ */
+export function connectLive({ onState, onStatus }) {
+  let ws = null; let attempts = 0; let timer = 0; let sse = null; let since = -1; let epoch = ''; let state = null; let lastRx = 0; let opened = false;
+  const wsUrl = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${BASE}/api/ws${since >= 0 && epoch ? `?since=${since}&epoch=${epoch}` : ''}`;
+  const stopSse = () => { if (sse) { sse(); sse = null; } };
+  const startSse = () => {
+    if (sse) return;
+    sse = watch(() => onState(null), (st) => onStatus({ state: st === 'live' ? 'live' : 'reconnecting', transport: 'sse' }));
+  };
+  const retry = () => {
+    clearTimeout(timer);
+    if (attempts >= 3) startSse();
+    const delay = Math.min(attempts >= 3 ? 30000 : 15000, 1000 * 2 ** Math.min(attempts, 5)) + Math.random() * 500;
+    attempts += 1;
+    timer = setTimeout(open, delay);
+  };
+  function open() {
+    if (!('WebSocket' in window)) { startSse(); return; }
+    opened = false;
+    try { ws = new WebSocket(wsUrl()); } catch { retry(); return; }
+    const mine = ws;
+    mine.onopen = () => { opened = true; attempts = 0; lastRx = Date.now(); stopSse(); onStatus({ state: 'live', transport: 'ws' }); };
+    mine.onmessage = (ev) => {
+      lastRx = Date.now();
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.epoch) epoch = msg.epoch;
+      if (msg.type === 'snapshot') { state = msg.state; since = msg.seq; token = state.token || token; onState(state); }
+      else if (msg.type === 'delta' && state) { state = applyDelta(state, msg); since = msg.seq; onState(state); }
+      else if (msg.type === 'hello') since = msg.seq;
+    };
+    mine.onclose = () => {
+      if (ws !== mine) return;
+      ws = null;
+      onStatus({ state: 'reconnecting', transport: sse ? 'sse' : 'ws' });
+      retry();
+    };
+    mine.onerror = () => { try { mine.close(); } catch { /* already closed */ } };
+  }
+  // The server pings every 20 s (browsers answer on their own); this also detects a silently dead link.
+  setInterval(() => {
+    if (!ws || ws.readyState !== 1) return;
+    if (Date.now() - lastRx > 70000) { ws.close(); return; }
+    try { ws.send('{"type":"ping"}'); } catch { /* closing */ }
+  }, 25000);
+  open();
+  return () => { clearTimeout(timer); stopSse(); if (ws) ws.close(); };
+}
+
 /** Subscribe to change pings. onStatus receives 'live' | 'reconnecting'. Returns a disconnect function. */
 export function watch(onChange, onStatus) {
   if (!('EventSource' in window)) { onStatus('reconnecting'); return () => {}; }

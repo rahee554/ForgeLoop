@@ -8,6 +8,7 @@ ForgeLoop is the project's management harness, not the application. Keep this fi
 1. **Start with** `python .forgeloop/fl.py answer summary`.
    - If the project is not onboarded, follow the **project-onboard** skill.
    - Otherwise follow **project-run**.
+   - If `fl.py` says the engine is not installed ("no engine"): run `forgeloop setup` from the ForgeLoop repo (or `python .forgeloop/fl.py vendor` for CI), then retry. Any other setup problem: `fl.py doctor` prints the fix; see the **forgeloop-setup** skill and [install.md](.forgeloop/docs/protocols/install.md).
 2. **Read the plan through `fl.py answer`** only. Change it through `fl.py project` only. Never open or edit `plan.json`.
 3. **Never stop halfway.** Missing work becomes a task that you delegate or do, then you resume. Stop only for a recorded, legitimate reason.
    - **Never ask the owner** in autonomous mode: decide, record a `decision`, or block with `--kind owner-decision` and continue. See [autonomy.md](.forgeloop/docs/protocols/autonomy.md).

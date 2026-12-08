@@ -21,8 +21,34 @@ DATED_RULE = re.compile(r'(?i)(owner rule|directive|superseded|binding)[^\n]{0,4
 problems = []
 
 
-def add(level, check, detail, path=None):
-    problems.append({'level': level, 'check': check, 'detail': detail, **({'path': path} if path else {})})
+FL = 'python .forgeloop/fl.py'
+FIXES = {  # the exact command (or step) that clears each kind of problem
+    'plan': FL + ' project validate   (then correct the task it names with ' + FL + ' project ...; never edit plan.json)',
+    'plan-size': 'read the plan only through ' + FL + ' answer ...',
+    'instruction-size': 'shorten the file; move history to ' + FL + ' project decision "..."',
+    'instruction-drift': 'rewrite the rule as current policy and log the history with ' + FL + ' project decision "..."',
+    'portability': 'replace the personal path with a relative one',
+    'contradiction': 'make the file match ' + FL + ' configure --total N --apply, or the other way round',
+    'claude-settings': FL + ' configure --apply',
+    'autonomy': FL + ' autonomy grant --all   then   ' + FL + ' configure --mode autonomous --apply',
+    'permissions': FL + ' configure --apply',
+    'hooks': FL + ' configure --apply',
+    'hook-cost': FL + ' configure --apply',
+    'agents': 'fix the agent file frontmatter (name, description, model)',
+    'agent-tools': 'remove write tools from the reviewer agent file',
+    'agent-duplicate': 'give each agent a distinct description',
+    'skills': 'add a description to the SKILL.md frontmatter',
+    'root-clutter': 'delete the stray file or folder (git status shows it); see .forgeloop/docs/protocols/hygiene.md',
+    'engine-pin': FL + ' update apply   (or run `forgeloop setup` from the ForgeLoop repo if the engine is missing)',
+    'mcp': FL + ' update apply   (registers the forgeloop server in .mcp.json)',
+    'path': 'forgeloop setup --path   (adds ~/.forgeloop/bin to your user PATH; open a new terminal)',
+    'trust': 'open this folder once with `claude` and accept the trust dialog',
+}
+
+
+def add(level, check, detail, path=None, fix=None):
+    fix = fix or FIXES.get(check)
+    problems.append({'level': level, 'check': check, 'detail': detail, **({'path': path} if path else {}), **({'fix': fix} if fix else {})})
 
 
 def rel(p):
@@ -155,8 +181,36 @@ def check_root():
             add('info', 'root-clutter', 'Log file in project root; move it under .forgeloop/logs', p.name)
 
 
+def check_install():
+    import os
+    from forgeloop.paths import VERSION, ENGINE, P
+    import harness
+    pin = harness.version(ROOT) if (P / 'VERSION').is_file() else None
+    if pin and pin != VERSION and not harness.is_source_repo(ROOT):
+        add('warn', 'engine-pin', f'Project pins ForgeLoop {pin} but engine {VERSION} is running')
+    if not harness.is_source_repo(ROOT):
+        try:
+            ok = 'forgeloop' in (json.loads((ROOT / '.mcp.json').read_text(encoding='utf-8')).get('mcpServers') or {})
+        except (OSError, ValueError):
+            ok = False
+        if not ok:
+            add('warn', 'mcp', 'The forgeloop MCP server is not registered in .mcp.json (agents fall back to fl.py)')
+    bin_dir = os.path.normcase(str(Path(os.environ.get('FORGELOOP_HOME') or Path.home() / '.forgeloop') / 'bin'))
+    if bin_dir not in [os.path.normcase(p.rstrip('\\/')) for p in os.environ.get('PATH', '').split(os.pathsep) if p]:
+        add('info', 'path', f'{bin_dir} is not on PATH: `forgeloop` alone will not run (python .forgeloop/fl.py always works)')
+    if shutil.which('claude'):
+        try:
+            import runner
+            ok, note = runner.trusted('claude')
+            if not ok:
+                add('info', 'trust', note)
+        except Exception:
+            pass
+
+
 def main():
     cfg = load(ENV)
+    check_install()
     check_plan(cfg); check_instructions(cfg); check_settings(); check_agents(); check_root()
     out = {'python': sys.version.split()[0], 'platform': platform.platform(), 'root': str(ROOT),
            'git': bool(shutil.which('git')), 'claude': bool(shutil.which('claude')), 'codex': bool(shutil.which('codex')),

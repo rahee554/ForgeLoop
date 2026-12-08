@@ -1,11 +1,12 @@
 """Localhost dashboard, no third-party dependencies."""
-import argparse,json,os,shutil,socket,webbrowser,threading,secrets,subprocess,sys,time,hashlib
+import argparse,collections,json,os,re,select,shutil,socket,webbrowser,threading,secrets,subprocess,sys,time,hashlib
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"core"))
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 from agent_manager import snapshot
-import registry, insights
+import registry, insights, lessons, testruns, logview, status as fl_status, wsproto
 from project import P,ROOT,ENV,read,stats,load,atomic,ready,transaction,event,require
 TOKEN=secrets.token_urlsafe(32)
 from forgeloop.paths import ENGINE,cli_argv,cli_env
@@ -75,6 +76,90 @@ def runner_state():
         import runner as _r;st['trusted'],st['trust_note']=_r.trusted('claude')
     except Exception:st['trusted'],st['trust_note']=None,''
     return st
+def startable(s):
+    """Planned tasks whose dependencies are done, in priority order, with whether a run could take them right now."""
+    from task_manager import capacity,conflict,active
+    run=active(s);h=load(ENV).get('health',{});backlog=sum(t['status']=='review' for t in s['tasks'].values())
+    over=h.get('enforce_review_limit',True) and backlog>h.get('max_review_backlog',10)
+    out=[]
+    for t in sorted(s['tasks'].values(),key=lambda z:(-z.get('priority',50),z['id'])):
+        if not ready(s,t):continue
+        why=[]
+        if not capacity(s,t['model']):why.append('Agent quota for this model is full')
+        if any(conflict(t['files'],r['files']) for r in run):why.append('Its files belong to a running task')
+        if over:why.append(f'Review backlog is {backlog}: review before starting new work')
+        out.append({'id':t['id'],'title':t['title'],'priority':t.get('priority',50),'model':t['model'],'risk':t.get('risk','normal'),'phase':t.get('phase'),'files':t['files'][:6],'startable':not why,'why':why})
+    return out
+def build_state():
+    s=read();_st=stats(s);_ins=insights.compute(s,load(ENV))
+    registry.write_summary(ROOT,{'counts':_st['counts'],'progress':_ins.get('progress'),'warnings':len(_ins.get('warnings',[])),'onboarded':s['project'].get('onboarded'),'updated':time.time()})
+    return {'stats':_st,'tasks':[{**{k:v for k,v in t.items() if k!='lease'},'ready':ready(s,t)} for t in s['tasks'].values()],'events':s['events'][-100:][::-1],'decisions':s['decisions'][-300:][::-1],'questions':s.get('questions',{}),'activity':telemetry(),'live':snapshot(),'policy':load(ENV),'tests':s['tests'],'findings':s['findings'],'changelog':[e for e in reversed(s['events']) if e['action'] in ('commit','complete','reopen','fix-planned','finding-verified','decision','settings-update')][:100],'commits':s['commits'],'backups':s['backups'],'environment':load(P/'runtime/environment-report.json') if (P/'runtime/environment-report.json').exists() else {},'token':TOKEN,'roster':roster(),'insights':_ins,'update':load(P/'runtime/update.json') if (P/'runtime/update.json').exists() else {},'runner':runner_state(),'root':str(ROOT),'projects':registry.projects(ROOT),'version':(P/'VERSION').read_text().strip() if (P/'VERSION').exists() else '','maintenance':load(P/'runtime/maintenance.json') if (P/'runtime/maintenance.json').exists() else {},'logs':{'count':sum(1 for f in LOG.glob('*') if f.is_file()),'bytes':sum(f.stat().st_size for f in LOG.glob('*') if f.is_file())},'startable':startable(s),'testruns':testruns.summary(),'lessons':lesson_state()}
+def lesson_state():
+    d=lessons.load();items=sorted(lessons.live(d),key=lambda x:-x['confidence'])[:300]
+    return {'summary':lessons.summary(),'items':[{k:x[k] for k in ('id','category','kind','text','tags','confidence','hits','created','expires','tasks')} for x in items],'categories':{c:l for c,l in lessons.CATEGORIES.items()}}
+def _fingerprint():
+    def fp(p):
+        try:
+            st=p.stat();return (st.st_mtime_ns,st.st_size)
+        except OSError:return (0,0)
+    import agent_manager as _am
+    files=[P/'project/plan.json',ENV,P/'runtime/environment-report.json',P/'runtime/maintenance.json',P/'runtime/runner/runner.json',P/'runtime/update.json',ROOT/'.mcp.json',ROOT/'.claude/settings.json',P/'project/lessons.json']
+    try:log=json.loads((P/'runtime/runner/runner.json').read_text(encoding='utf-8')).get('log')
+    except (OSError,ValueError):log=None
+    if log:files.append(Path(log))
+    return (tuple(fp(p) for p in files),_am.stamp(),testruns.stamp(),logview.stamp(),int(time.time()//10))
+_VOLATILE=re.compile(r'"(?:updated|seen)":\s*-?\d+(?:\.\d+)?')
+def _norm(v):return _VOLATILE.sub('',json.dumps(v,sort_keys=True,ensure_ascii=False))
+class Live:
+    """One change tracker per server: rebuilds the state when something changed and keeps recent deltas for WebSocket clients."""
+    def __init__(self):
+        self.cv=threading.Condition();self.lock=threading.Lock();self.epoch=secrets.token_hex(4);self.seq=int(time.time());self.log=collections.deque(maxlen=200)
+        self.state=None;self.nk={};self.nt={};self.fp=None;self.clients=0;self.thread=None
+    def poll(self):
+        """Rebuild and diff if anything changed since the last call. Returns the current seq."""
+        with self.lock:
+            fp=_fingerprint()
+            if self.state is not None and fp==self.fp:return self.seq
+            new=build_state();self.fp=fp;nk={k:_norm(v) for k,v in new.items() if k!='tasks'};nt={t['id']:_norm(t) for t in new['tasks']}
+            if self.state is not None:
+                delta={}
+                sets={k:new[k] for k in nk if nk[k]!=self.nk.get(k)}
+                if sets:delta['set']=sets
+                up=[t for t in new['tasks'] if nt[t['id']]!=self.nt.get(t['id'])];rm=[i for i in self.nt if i not in nt]
+                if up or rm:delta['tasks']={'upsert':up,'remove':rm}
+                if delta:
+                    with self.cv:self.seq+=1;self.log.append((self.seq,delta));self.cv.notify_all()
+            self.state,self.nk,self.nt=new,nk,nt
+            return self.seq
+    def snapshot(self):
+        self.poll()
+        with self.lock:return self.seq,self.state
+    def after(self,seq):
+        """Deltas newer than seq, or None when the client fell behind the buffer (it needs a snapshot)."""
+        with self.cv:
+            if seq>self.seq:return None
+            items=[x for x in self.log if x[0]>seq]
+            if items and items[0][0]!=seq+1:return None
+            if not items and seq<self.seq:return None
+            return items
+    def wait(self,seq,timeout):
+        with self.cv:self.cv.wait_for(lambda:self.seq>seq,timeout)
+    def attach(self):
+        with self.cv:
+            self.clients+=1
+            if self.thread is None:self.thread=threading.Thread(target=self._loop,daemon=True);self.thread.start()
+    def detach(self):
+        with self.cv:self.clients-=1
+    def _loop(self):
+        while True:
+            try:
+                with self.cv:
+                    if self.clients<=0:self.cv.wait(5);
+                    if self.clients<=0:continue
+                self.poll()
+            except Exception as exc:print('Live:',type(exc).__name__,file=sys.stderr)
+            time.sleep(1)
+LIVE=Live()
 class Server(ThreadingHTTPServer):
     # One port, one project. Python's default SO_REUSEADDR lets a second process bind the same port on Windows,
     # so two projects' dashboards would silently share a URL.
@@ -83,6 +168,56 @@ class Server(ThreadingHTTPServer):
         if hasattr(socket,'SO_EXCLUSIVEADDRUSE'):self.socket.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
         super().server_bind()
 class Handler(BaseHTTPRequestHandler):
+    def api_get(self,path,q):
+        if path=='/api/status':return fl_status.collect(load(ENV),runner_state(),probe=q.get('probe','1')!='0',force=q.get('fresh')=='1')
+        if path=='/api/startable':
+            s=read();items=startable(s);return {'tasks':items,'next':next((t['id'] for t in items if t['startable']),None),'runner':{k:runner_state().get(k) for k in ('running','state')}}
+        if path=='/api/tests/runs':return {'runs':testruns.list_runs(int(q.get('limit',30))),'command':testruns.command(),'running':bool(testruns._active)}
+        if path=='/api/tests/command':return testruns.command()
+        if path.startswith('/api/tests/runs/'):return testruns.get(path.rsplit('/',1)[1],int(q.get('tail',400)))
+        if path=='/api/logs':return {'sources':logview.sources()}
+        return logview.read(path.rsplit('/',1)[1],q.get('file'),int(q.get('tail',300)),q.get('q',''))
+    def websocket(self,query):
+        """RFC 6455 endpoint: a full snapshot on connect (or the missed deltas when ?since=SEQ&epoch=E still fits), then deltas."""
+        from urllib.parse import parse_qs
+        key=self.headers.get('Sec-WebSocket-Key','');origin=self.headers.get('Origin')
+        if not wsproto.is_upgrade(self.headers) or self.headers.get('Sec-WebSocket-Version')!='13' or not key:self.send_error(400,'WebSocket upgrade required');return
+        port=self.server.server_port
+        if origin and origin not in (f'http://127.0.0.1:{port}',f'http://localhost:{port}'):self.send_error(403);return
+        q={k:v[0] for k,v in parse_qs(query).items()}
+        try:since=int(q.get('since',-1))
+        except ValueError:since=-1
+        sock=self.connection;sock.sendall(wsproto.handshake_response(key));self.close_connection=True
+        send=lambda obj:sock.sendall(wsproto.encode_frame(wsproto.OP_TEXT,json.dumps(obj,ensure_ascii=False)))
+        reader=wsproto.Reader(sock);LIVE.attach();last_rx=last_ping=time.time()
+        try:
+            seq,state=LIVE.snapshot();missed=LIVE.after(since) if since>=0 and q.get('epoch')==LIVE.epoch else None
+            if missed is not None:
+                send({'type':'hello','epoch':LIVE.epoch,'seq':since,'resumed':True});sent=since
+                for n,delta in missed:send({'type':'delta','epoch':LIVE.epoch,'seq':n,**delta});sent=n
+            else:send({'type':'snapshot','epoch':LIVE.epoch,'seq':seq,'state':state});sent=seq
+            while True:
+                LIVE.wait(sent,0.5)
+                items=LIVE.after(sent)
+                if items is None:
+                    seq,state=LIVE.snapshot();send({'type':'snapshot','epoch':LIVE.epoch,'seq':seq,'state':state});sent=seq
+                else:
+                    for n,delta in items:send({'type':'delta','epoch':LIVE.epoch,'seq':n,**delta});sent=n
+                if select.select([sock],[],[],0)[0]:
+                    if not reader.feed():break
+                    last_rx=time.time()
+                    for op,data in reader.frames():
+                        if op==wsproto.OP_PING:sock.sendall(wsproto.encode_frame(wsproto.OP_PONG,data))
+                        elif op==wsproto.OP_CLOSE:sock.sendall(wsproto.close_frame());return
+                        elif op==wsproto.OP_TEXT:
+                            try:msg=json.loads(data.decode('utf-8'))
+                            except ValueError:continue
+                            if isinstance(msg,dict) and msg.get('type')=='ping':send({'type':'pong','seq':sent})
+                now=time.time()
+                if now-last_ping>20:sock.sendall(wsproto.encode_frame(wsproto.OP_PING,b'fl'));last_ping=now
+                if now-last_rx>75:sock.sendall(wsproto.close_frame(1001,'idle'));return
+        except (OSError,ConnectionError,ValueError):pass
+        finally:LIVE.detach()
     def do_GET(self):
         from urllib.parse import urlsplit
         host=self.headers.get('Host','');allowed={f'127.0.0.1:{self.server.server_port}',f'localhost:{self.server.server_port}'}
@@ -95,22 +230,23 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(200);self.send_header('Content-Type','text/event-stream');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();last=None
                 try:
                     while True:
-                        files=[P/'project/plan.json',ENV,P/'runtime/environment-report.json',P/'runtime/maintenance.json',P/'runtime/runner/runner.json',P/'runtime/update.json']
-                        def fingerprint(p):
-                            try:
-                                st=p.stat();return (st.st_mtime_ns,st.st_size)
-                            except FileNotFoundError:return (0,0)
-                        import agent_manager as _am
-                        stamp=(tuple(fingerprint(p) for p in files),_am.stamp())
+                        stamp=_fingerprint()
                         if stamp!=last:self.wfile.write(b'data: changed\n\n');last=stamp
                         else:self.wfile.write(b': heartbeat\n\n')
                         self.wfile.flush();time.sleep(2)
                 except (OSError,ConnectionError):pass
                 return
+            elif path=='/api/ws':
+                self.websocket(urlsplit(self.path).query);return
             elif path=='/api/state':
-                s=read();_st=stats(s);_ins=insights.compute(s,load(ENV))
-                registry.write_summary(ROOT,{'counts':_st['counts'],'progress':_ins.get('progress'),'warnings':len(_ins.get('warnings',[])),'onboarded':s['project'].get('onboarded'),'updated':time.time()})
-                data=json.dumps({'stats':stats(s),'tasks':[{**{k:v for k,v in t.items() if k!='lease'},'ready':ready(s,t)} for t in s['tasks'].values()],'events':s['events'][-100:][::-1],'decisions':s['decisions'][-300:][::-1],'questions':s.get('questions',{}),'activity':telemetry(),'live':snapshot(),'policy':load(ENV),'tests':s['tests'],'findings':s['findings'],'changelog':[e for e in reversed(s['events']) if e['action'] in ('commit','complete','reopen','fix-planned','finding-verified','decision','settings-update')][:100],'commits':s['commits'],'backups':s['backups'],'environment':load(P/'runtime/environment-report.json') if (P/'runtime/environment-report.json').exists() else {},'token':TOKEN,'roster':roster(),'insights':_ins,'update':load(P/'runtime/update.json') if (P/'runtime/update.json').exists() else {},'runner':runner_state(),'root':str(ROOT),'projects':registry.projects(ROOT),'version':(P/'VERSION').read_text().strip() if (P/'VERSION').exists() else '','maintenance':load(P/'runtime/maintenance.json') if (P/'runtime/maintenance.json').exists() else {},'logs':{'count':sum(1 for f in LOG.glob('*') if f.is_file()),'bytes':sum(f.stat().st_size for f in LOG.glob('*') if f.is_file())}},ensure_ascii=False).encode();mime='application/json'
+                data=json.dumps(build_state(),ensure_ascii=False).encode();mime='application/json'
+            elif path in ('/api/status','/api/startable','/api/tests/runs','/api/tests/command','/api/logs') or path.startswith(('/api/tests/runs/','/api/logs/')):
+                from urllib.parse import parse_qs
+                q={k:v[0] for k,v in parse_qs(urlsplit(self.path).query).items()}
+                try:data=json.dumps(self.api_get(path,q),ensure_ascii=False).encode()
+                except KeyError:self.send_error(404);return
+                except (ValueError,TypeError) as exc:self.send_error(400,str(exc));return
+                mime='application/json'
             else:
                 file=static_file(path)
                 if file is None:self.send_error(404);return
@@ -150,6 +286,21 @@ class Handler(BaseHTTPRequestHandler):
                     r=subprocess.run(cli_argv('project',*args),cwd=ROOT,env=cli_env(),capture_output=True,text=True,timeout=60)
                 require(r.returncode==0,(r.stderr or r.stdout).strip()[-400:] or 'Command failed')
                 body=(r.stdout.strip() or '{"ok":true}').encode()
+                self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
+            if self.path.startswith('/api/lessons/'):
+                act=self.path.rsplit('/',1)[1]
+                if act=='add':r=lessons.add(str(x.get('text','')),x.get('category'),x.get('tags',''),x.get('kind','convention'),None,0.6,90)
+                else:
+                    require(act in ('confirm','refute','delete') and isinstance(x.get('id'),str),'Unknown lesson action')
+                    r=lessons.delete(x['id']) if act=='delete' else lessons.adjust(x['id'],0.15 if act=='confirm' else -0.3)
+                lessons.summary(True);body=json.dumps(r).encode()
+                self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
+            if self.path in ('/api/tests/run','/api/tests/command'):
+                if self.path=='/api/tests/run':body=json.dumps(testruns.start()).encode()
+                else:
+                    require(isinstance(x.get('command',''),str),'command must be text')
+                    with transaction() as s:testruns.set_command(x.get('command',''));event(s,'settings-update')
+                    body=json.dumps(testruns.command()).encode()
                 self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
             if self.path in ('/api/projects/open','/api/projects/forget','/api/update/check'):
                 if self.path=='/api/update/check':

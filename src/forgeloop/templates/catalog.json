@@ -29,7 +29,7 @@
     "multi-language": ["integration-engineer"]
   },
   "skills": {
-    "core": ["project-onboard", "project-run", "project-status", "project-migrate", "project-blocker", "project-commit", "project-maintenance", "project-research", "project-roundtable", "project-testing", "environment-setup", "lean-engineering", "readme-maintenance", "security-workflow", "build-optimization"],
+    "core": ["project-onboard", "project-run", "project-status", "project-migrate", "project-blocker", "project-commit", "project-maintenance", "project-research", "project-roundtable", "project-testing", "environment-setup", "project-architect", "project-ponytail", "project-docs", "project-skill-scout", "forgeloop-setup", "security-workflow", "build-optimization"],
     "rust": ["rust-workflow"],
     "go": ["go-workflow"],
     "laravel": ["laravel-workflow"],

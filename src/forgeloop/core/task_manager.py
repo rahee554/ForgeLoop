@@ -133,7 +133,7 @@ def main():
         return a
     cmd('priority','id','value');cmd('status');cmd('ready');cmd('scan');cmd('validate');cmd('list');cmd('show','id');cmd('onboard','file');cmd('import','file');mi=cmd('migrate-import','file');mi.add_argument('--approved',action='store_true');q=cmd('ask','question');q.add_argument('--option',action='append',help='repeat for each option');q.add_argument('--recommend',type=int,help='index of the recommended option');q.add_argument('--task',help='comma-separated task IDs waiting on it');q.add_argument('--context',help='why it matters, trade-offs');q.add_argument('--by',default='agent')
     an=cmd('answer','id');an.add_argument('--choice',type=int);an.add_argument('--text');an.add_argument('--by',default='owner');cmd('withdraw','id','reason')
-    dc=cmd('decision','text');dc.add_argument('--task',help='comma-separated task IDs it answers');dc.add_argument('--by',default='agent',help='owner or agent');dc.add_argument('--topic');cmd('claim','id','owner');cmd('release','id','lease','reason');cmd('submit','id','lease','evidence');cmd('review','id','reviewer','verdict','evidence');cmd('complete','id');b=cmd('block','id','lease','reason');b.add_argument('--kind',choices=BLOCK_KINDS,default='dependency');b.add_argument('--fix',help='existing task that resolves a dependency block');cmd('unblock','id','reason');cmd('recover','id','reason');cmd('attach-dep','id','dependency');cmd('reopen','id','reason');cmd('cancel','id','reason')
+    dc=cmd('decision','text');dc.add_argument('--task',help='comma-separated task IDs it answers');dc.add_argument('--by',default='agent',help='owner or agent');dc.add_argument('--topic');cmd('claim','id','owner');cmd('release','id','lease','reason');cmd('submit','id','lease','evidence');cmd('review','id','reviewer','verdict','evidence');cmd('complete','id');b=cmd('block','id','lease','reason');b.add_argument('--kind',choices=BLOCK_KINDS,default='dependency');b.add_argument('--fix',help='existing task that resolves a dependency block');cmd('unblock','id','reason');cmd('recover','id','reason');cmd('attach-dep','id','dependency');cmd('reopen','id','reason');cmd('cancel','id','reason');cmd('rephase','id','phase');cmd('assign','id','model');cmd('split','id','file');cmd('merge','keep','drop');cmd('priorities','file')
     a=p.parse_args(); c=a.cmd
     if c=='scan':result=scan()
     elif c in ('status','ready','list','show','validate'):
@@ -202,6 +202,8 @@ def main():
                 answer=(chosen or '')+(('; ' if chosen else '')+text if text else '')
                 q.update(status='answered',answer={'choice':a.choice,'text':text,'value':answer,'at':now(),'by':a.by})
                 s['decisions'].append({'at':now(),'text':f"{q['question']} Answer: {answer}",'by':a.by,'tasks':q['tasks'],'question':q['id']})
+                if a.by=='owner':
+                    import lessons;lessons.capture(f"Owner answered '{q['question'][:120]}': {answer[:150]}",'owner-style',tags='owner,answer',confidence=0.6,days=365)
                 unblocked=[]
                 for tid in q['tasks']:
                     tk=ts[tid]
@@ -219,6 +221,34 @@ def main():
                 if tids:d['tasks']=tids
                 if a.topic:d['topic']=a.topic[:200]
                 s['decisions'].append(d);event(s,c,by=a.by,tasks=tids);result['decision']=d
+                if a.by=='owner':
+                    import lessons;lessons.capture('Owner decision: '+a.text[:270],'owner-style',tags='owner,decision',confidence=0.6,days=365)
+            elif c=='priorities':
+                m=load(Path(a.file));require(isinstance(m,dict) and m,'Give a JSON object of task ID to priority')
+                for k,v in m.items():
+                    require(k in ts and type(v) is int and 0<=v<=100,'Invalid priority for '+str(k));ts[k]['priority']=v;ts[k]['updated']=now()
+                event(s,c,count=len(m));result['count']=len(m)
+            elif c=='split':
+                # One planned task becomes several; whatever depended on it now depends on every part.
+                t=ts[a.id];require(t['status'] in ('planned','blocked'),'Only planned/blocked tasks can be split')
+                parts=load(Path(a.file));require(isinstance(parts,list) and 2<=len(parts)<=10,'Give 2 to 10 parts');new=[]
+                for x in parts:
+                    require(isinstance(x,dict),'Each part must be a task object')
+                    n=task_from({'deps':t['deps'],'phase':t['phase'],'model':t['model'],'risk':t['risk'],'priority':t['priority'],'why':'Split from '+a.id,**x});require(n['id'] not in ts and n['id'] not in [z['id'] for z in new],'Duplicate task: '+n['id']);n['split_from']=a.id;new.append(n)
+                ids=[n['id'] for n in new]
+                for n in new:ts[n['id']]=n
+                for o in ts.values():
+                    if a.id in o['deps']:o['deps']=list(dict.fromkeys([d for d in o['deps'] if d!=a.id]+[i for i in ids if i!=o['id']]))
+                t.update(status='cancelled',lease=None,owner=None,updated=now(),split_into=ids);event(s,c,a.id,parts=ids);result['parts']=ids
+            elif c=='merge':
+                # A duplicate is folded into the task that stays: its dependents move over, its scope is added.
+                keep,drop=ts[a.keep],ts[a.drop];require(a.keep!=a.drop,'Choose two different tasks')
+                require(keep['status']!='cancelled' and drop['status'] in ('planned','blocked'),'Only a planned or blocked duplicate can be merged into a live task')
+                for o in ts.values():
+                    if a.drop in o['deps']:o['deps']=[d for d in dict.fromkeys(a.keep if x==a.drop else x for x in o['deps']) if d!=o['id']]
+                if keep['status'] in ('planned','blocked'):
+                    keep['deps']=[d for d in dict.fromkeys(keep['deps']+drop['deps']) if d not in (a.keep,a.drop)];keep['files']=list(dict.fromkeys(keep['files']+drop['files']));keep['acceptance']=list(dict.fromkeys(keep['acceptance']+drop['acceptance']))
+                keep['updated']=now();drop.update(status='cancelled',lease=None,owner=None,updated=now(),merged_into=a.keep);event(s,c,a.drop,into=a.keep);result['merged']={'kept':a.keep,'dropped':a.drop}
             else:
                 t=ts[a.id];status=t['status'];t['updated']=now()
                 if c=='priority':
@@ -246,11 +276,16 @@ def main():
                     assert_test_gate(s,t);t['status']='done';t['finished_at']=now()
                 elif c=='unblock':
                     require(status=='blocked','Not blocked');require(not any(b.get('kind','dependency')=='dependency' and not b.get('resolved') for b in t['blockers']) or all(ts[d]['status']=='done' for d in t['deps']),'Dependencies unfinished');
+                    for b in t['blockers']:
+                        if not b.get('resolved') and b.get('reason'):
+                            import lessons;lessons.capture(f"Blocker on {a.id} ({b.get('kind','dependency')}): {b['reason'][:110]} -> resolved: {a.reason[:110]}",'errors',tags=b.get('kind','dependency'),task=a.id,kind='failed',confidence=0.5)
                     for b in t['blockers']:b.update(resolved=True,resolution=a.reason)
                     t.update(status='planned',owner=None)
                 elif c=='recover':require(status=='running','Not running');t.update(status='planned',lease=None,owner=None)
                 elif c=='attach-dep':require(status in ('planned','blocked'),'Only planned/blocked tasks can change deps');require(a.dependency in ts,'Unknown dependency');t['deps']=list(dict.fromkeys(t['deps']+[a.dependency]))
                 elif c=='reopen':require(status=='review','Only review tasks may reopen');t.update(status='planned',owner=None,reviews=[])
+                elif c=='rephase':require(status!='cancelled' and 0<len(a.phase.strip())<=60,'Give a phase of 1..60 characters on a live task');t['phase']=a.phase.strip()
+                elif c=='assign':require(status in ('planned','blocked'),'Only planned/blocked tasks can change model');require(a.model in MODELS,'Model must be one of '+', '.join(MODELS));t['model']=a.model
                 elif c=='cancel':require(status in ('planned','blocked'),'Only planned/blocked tasks may cancel');require(not any(a.id in z['deps'] and z['status']!='cancelled' for z in ts.values()),'Active dependent exists');t['status']='cancelled'
                 event(s,c,a.id,actor=getattr(a,'owner',getattr(a,'reviewer',None)),reason=getattr(a,'reason',None));result['status']=t['status']
     print(json.dumps(result,ensure_ascii=False,indent=2))

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.3
+
+- **Setup guide:** `docs/INSTALL.md` (also shipped to projects as `.forgeloop/docs/protocols/install.md`): global setup on Windows, Linux and macOS, adding a project, migrating, and a symptom-to-fix troubleshooting table, with the expected output of every command.
+- **forgeloop-setup skill:** agents self-heal by following the guide. The catalog AGENTS.md says what to do when the engine is missing, and the README points to the guide and lists what is global and what is per project.
+- **`doctor` prints the exact fix** for every problem, and checks the engine pin, the MCP registration, PATH and folder trust.
+- **`setup --path`** adds `~/.forgeloop/bin` to your user PATH (Windows: user-level registry only); without it, setup prints how.
+- **Launcher:** a project pinned to an older version of the same major finds the newest installed engine (same major.minor first) and is told to run `update apply`. With no engine it says "no engine found" and names `forgeloop setup` and `fl.py vendor`.
+
+## 0.6.2
+
+- **Learning loop:** `fl.py learn` with a required category (workflow, owner-style, project, structure, errors, testing, performance, tooling), `summary` (cached per-category lines, counts and trend), per-category `distill`, `confirm`/`refute`/`delete`. Failed tests, resolved blockers and owner answers or decisions are captured automatically; maintenance prunes expired lessons.
+- **Lessons page** in the dashboard: category summary cards, filter chips, confirm/refute/delete and add, live over the WebSocket. MCP: `learn_add`, `learn_list`, `learn_summary`, `learn_distill`.
+- **Skills and docs:** project-architect, project-ponytail, project-docs and project-skill-scout; design and skills protocols; `docs/COVERAGE.md`; README refresh. The lean-engineering and readme-maintenance skills are replaced.
+
+## 0.6.1
+
+- **Live updates over WebSocket:** `/api/ws` (RFC 6455, standard library): a full snapshot on connect, then small deltas with a sequence number; reconnect with `?since=SEQ&epoch=E` to replay what was missed. The hub proxies `/p/<key>/api/ws`. The UI reconnects with backoff, falls back to SSE after three failures, and shows a live/offline dot that says which transport is in use.
+- **MCP server:** `forgeloop mcp` (stdio JSON-RPC): plan (plan_goal, split_task, estimate, critical_path, forecast), organize (prioritize, merge_duplicates, rephase, assign, review_backlog), fix (triage_findings, resolve_blockers, recover_stale, doctor_fix), analyze (health, risks, bottlenecks, velocity, drift, report), search (plan, docs, code; `rg` or a Python walk), research_note, runner, ask/answer, task_start/task_finish. Writes run the same `project`, `findings` and `runner` commands as `fl.py`. Registered in `.mcp.json` and approved in settings by install, update and configure.
+- **New plan commands:** `project split`, `merge`, `rephase`, `assign`, `priorities`.
+- **Dashboard:** Status page (MCP registration and live probe, Claude Code, Codex, engine, update, runner), "Startable now" with a Start button per task and Start next (runner focus), Tests page (run the configured `testing.command`, keep runs, read output), Logs page (runner, maintenance, hooks; tail and filter).
+- Hooks and maintenance write `logs/hooks.log` and `logs/maintenance.log`.
 ## 0.6.0
 
 - **Global engine:** the engine is the `forgeloop` package in `src/`. `forgeloop.cmd setup` installs it to `~/.forgeloop/engines/<version>/`, side by side with other versions, and writes `~/.forgeloop/bin/forgeloop`.

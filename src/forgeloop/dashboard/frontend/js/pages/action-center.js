@@ -4,7 +4,7 @@ import { icon } from '../components/icons.js';
 import { taskRef, taskStatus } from '../components/badges.js';
 import { code } from '../components/ui.js';
 import {
-  startButton, stopButton, runtimePicker, runtimeLabel, missingGrants, startBlockReason, resolveButton, recordDecision,
+  startButton, startTaskButton, stopButton, runtimePicker, runtimeLabel, missingGrants, startBlockReason, resolveButton, recordDecision,
   installedRuntimes, AUTONOMY_STEPS, runtimeBlockReason, chosenRuntime,
 } from '../components/actions.js';
 import { KIND_LABEL, blockKind, latestBlocker, blockedSince } from '../core/model.js';
@@ -120,6 +120,27 @@ function needsYou(s, d, ctx) {
     total > NEEDS_MAX ? h('a', { class: 'btn btn-ghost sm', href: d.openQuestions.length > NEEDS_MAX ? '#/decisions' : '#/blockers' }, `See all ${total}`, icon('arrow', { size: 14 })) : null);
 }
 
+/** Startable now: planned tasks whose dependencies are done, each with its own Start, plus Start next. */
+function startableNow(s, d, ctx) {
+  const list = s.startable || [];
+  const first = list.find((t) => t.startable);
+  const row = (t) => h('li', { class: 'next' },
+    h('div', { class: 'need-main' },
+      h('div', { class: 'row gap-s wrap' }, taskRef(t.id, ctx), h('span', { class: 'kcard-prio', title: 'Priority' }, `P${t.priority}`), h('span', { class: `chip model-${t.model}` }, t.model),
+        t.risk !== 'normal' ? h('span', { class: 'chip risk-high' }, t.risk) : null, d.criticalSet.has(t.id) ? h('span', { class: 'kcard-crit', title: 'On the critical path' }, icon('flame', { size: 13 })) : null),
+      h('p', { class: 'need-title' }, t.title),
+      t.why.length ? h('p', { class: 'need-reason' }, t.why.join('. ')) : null),
+    startTaskButton(s, ctx, t.id, { extra: t.startable ? '' : t.why.join('. ') }));
+  return h('section', { class: 'ac-panel', 'aria-labelledby': 'ac-startable' },
+    h('div', { class: 'ac-panel-head' }, h('h3', { id: 'ac-startable' }, 'Startable now'), h('span', { class: ['count'] }, list.length),
+      h('span', { class: 'spacer' }),
+      first ? startTaskButton(s, ctx, first.id, { label: 'Start next', cls: 'btn btn-primary sm', dataKey: 'start-next' }) : null),
+    list.length ? h('ul', { class: 'needs' }, list.slice(0, 8).map(row))
+      : h('p', { class: 'ac-empty' }, icon('info', { size: 15 }), 'No task is ready: every planned task waits on a dependency, or nothing is planned.'),
+    list.length > 8 ? h('a', { class: 'btn btn-ghost sm', href: '#/tasks' }, `See all ${list.length}`, icon('arrow', { size: 14 })) : null,
+    d.reviewTasks.length ? h('div', { class: 'row' }, startButton(s, ctx, { focus: d.reviewTasks.slice(0, NEXT_MAX).map((t) => t.id), label: `Review ${Math.min(NEXT_MAX, d.reviewTasks.length)} waiting`, cls: 'btn btn-ghost sm', dataKey: 'start-review-batch' })) : null);
+}
+
 function nextUp(s, d, ctx) {
   const ready = d.readyTasks.slice(0, NEXT_MAX);
   const review = ready.length ? [] : d.reviewTasks.slice(0, NEXT_MAX);
@@ -159,7 +180,7 @@ export function actionCenter(ctx) {
     trustNotice(s),
     modeNotice(s),
     logPanel(s, ui),
-    h('div', { class: 'ac-grid' }, needsYou(s, d, ctx), nextUp(s, d, ctx)),
+    h('div', { class: 'ac-grid' }, needsYou(s, d, ctx), s.startable ? startableNow(s, d, ctx) : nextUp(s, d, ctx)),
     h('div', { class: 'ac-quick' },
       h('button', { type: 'button', class: 'btn sm', 'data-key': 'quick-decision', onClick: () => recordDecision(ctx) }, icon('note', { size: 15 }), 'Record a decision'),
       h('a', { class: 'btn sm', href: '#/blockers' }, icon('blockers', { size: 15 }), 'Open blockers', d.blocked.length ? h('span', { class: 'count' }, d.blocked.length) : null),

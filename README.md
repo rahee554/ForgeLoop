@@ -1,8 +1,8 @@
 <p align="center"><img src="src/forgeloop/dashboard/assets/logo.svg" alt="ForgeLoop: plan, build, verify, improve" width="520"></p>
 
 <p align="center">
-<b>Point your AI coding agent at this repo, and it sets up and runs your project the managed way.</b><br>
-Planning, parallel agents, tests, reviews and commits, with proof at every step.
+<b>Your autonomous AI project team: it plans, architects, builds, tests and learns, for any stack.</b><br>
+Point your coding agent at this repo and get research-backed docs, a critiqued plan and proven, reviewed commits.
 </p>
 
 <p align="center">
@@ -33,7 +33,15 @@ You need Python 3.10+ and Git. There are no other dependencies: no pip, no npm, 
 ```sh
 git clone <forgeloop-repo-url> forgeloop && cd forgeloop
 forgeloop.cmd setup            # Linux/macOS: ./forgeloop setup
+forgeloop.cmd setup --path     # also add ~/.forgeloop/bin to your user PATH (otherwise it prints how)
 ```
+If `fl.py` ever says the engine is missing, run `setup` again (or `python .forgeloop/fl.py vendor` for CI). The full guide, with expected output and a troubleshooting table, is [docs/INSTALL.md](docs/INSTALL.md).
+
+| Global, once per machine (`~/.forgeloop/`) | Per project |
+|---|---|
+| `engines/<version>/` the engine; `engines/current.txt` | `.forgeloop/`: `fl.py`, `VERSION`, `config/`, `project/` (plan), `runtime/`, `logs/` |
+| `bin/` the `forgeloop` shims | `.claude/` (agents, skills, settings), `AGENTS.md`, `CLAUDE.md` |
+| `projects.json` registry used by the hub | `.mcp.json` (the `forgeloop` MCP server) |
 
 **2. Add ForgeLoop to a project** (new or existing; preview first, nothing is overwritten silently):
 ```sh
@@ -70,6 +78,11 @@ flowchart LR
   C -. missing work .-> H[Create task, delegate, resume]
   H -.-> C
 ```
+
+- **Thinks before planning:** an Opus `architect` researches current best practices and writes `docs/ARCHITECTURE.md` (mermaid), `STRUCTURE.md`, ADRs and `BEST-PRACTICES.md` with sources.
+- **Ponytail pass:** every draft plan and large task is challenged (needed? simpler? CPU, memory, I/O cost?) and kept, simplified, merged, dropped or deferred.
+- **Real user docs:** `/project-docs` keeps README, API, RUNBOOK and ONBOARDING true to the code.
+- **Findings become fixes:** test failures and 5-10 critic roundtables feed fix tasks; backups and old logs are cleaned after verification.
 
 | Principle | What enforces it |
 |---|---|
@@ -131,6 +144,7 @@ On Linux and macOS, replace `forgeloop.cmd` with `python .forgeloop/fl.py`.
 your-project/
   AGENTS.md          shared agent contract (short index of links)
   forgeloop.cmd      shim for .forgeloop/fl.py
+  .mcp.json          registers the forgeloop MCP server
   .claude/           Claude Code instructions, chosen agents and skills, settings with hooks
   .forgeloop/
     fl.py  VERSION   launcher, pinned engine version

@@ -138,6 +138,8 @@ def main():
     if a.vendored:
         if (dest / '.forgeloop/engine').exists(): shutil.rmtree(dest / '.forgeloop/engine')
         shutil.copytree(ENGINE, dest / '.forgeloop/engine/forgeloop', ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    if not source_repo:  # before configure, which approves the registered server in settings.json
+        print('MCP server: ' + harness.register_mcp(dest) + ' in .mcp.json (python .forgeloop/fl.py mcp)')
     if gen_settings:
         r = subprocess.run([*boot_argv(), 'configure', '--apply'], cwd=dest, env={**os.environ, 'FORGELOOP_PROJECT': str(dest)}, capture_output=True, text=True)
         if r.returncode: print('Settings not generated: ' + (r.stderr or r.stdout)[-400:], file=sys.stderr); return 1

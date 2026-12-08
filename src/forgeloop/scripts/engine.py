@@ -1,11 +1,12 @@
 """Engine installs.
 
-  setup     copy this engine to $FORGELOOP_HOME|~/.forgeloop/engines/<VERSION>/forgeloop, mark it current and write
+  setup [--path]  copy this engine to $FORGELOOP_HOME|~/.forgeloop/engines/<VERSION>/forgeloop, mark it current and write
             ~/.forgeloop/bin/forgeloop(.cmd). Versions sit side by side; projects pick theirs via .forgeloop/fl.py.
-  vendor    copy this engine into the project's .forgeloop/engine/forgeloop (CI, cloud agents, no global install)
-  version   engine version and path, project pin
+            --path also adds the bin folder to your user PATH (Windows: user-level registry PATH); otherwise it prints how.
+  vendor          copy this engine into the project's .forgeloop/engine/forgeloop (CI, cloud agents, no global install)
+  version         engine version and path, project pin
 """
-import json, shutil, subprocess, sys
+import json, os, shutil, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from forgeloop.paths import ENGINE, VERSION, ROOT, P, home, is_project
@@ -23,7 +24,33 @@ def copy_engine(target):
     return target
 
 
-def setup():
+def on_path(b):
+    return os.path.normcase(str(b)) in [os.path.normcase(p.rstrip('\\/')) for p in os.environ.get('PATH', '').split(os.pathsep) if p]
+
+
+def add_to_path(b):
+    """Add the bin folder to the user's PATH. Windows: HKCU\\Environment (user level, never the machine PATH). Elsewhere: print only."""
+    if os.name != 'nt':
+        return f'Add to your shell profile: export PATH="{b}:$PATH"'
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment', 0, winreg.KEY_READ | winreg.KEY_WRITE) as k:
+        try:
+            cur, kind = winreg.QueryValueEx(k, 'Path')
+        except FileNotFoundError:
+            cur, kind = '', winreg.REG_EXPAND_SZ
+        parts = [p for p in cur.split(';') if p]
+        if os.path.normcase(str(b)) in [os.path.normcase(p.rstrip('\\')) for p in parts]:
+            return 'Already on your user PATH. Open a new terminal if `forgeloop` is not found yet.'
+        winreg.SetValueEx(k, 'Path', 0, kind, ';'.join(parts + [str(b)]))
+    try:  # tell running programs (Explorer, new terminals) the environment changed
+        import ctypes
+        ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x1A, 0, 'Environment', 2, 3000, ctypes.byref(ctypes.c_ulong()))
+    except Exception:
+        pass
+    return 'Added to your user PATH. Open a new terminal to use `forgeloop`.'
+
+
+def setup(add_path=False):
     h = home(); dest = h / 'engines' / VERSION / 'forgeloop'
     copy_engine(dest)
     src = ENGINE.parent.parent if ENGINE.parent.name == 'src' and (ENGINE.parent.parent / 'pyproject.toml').is_file() else None
@@ -43,8 +70,16 @@ def setup():
     except OSError:
         pass
     installed = sorted(p.parent.name for p in (h / 'engines').glob('*/forgeloop') if (p / 'cli.py').is_file())
-    return {'engine': str(dest), 'version': VERSION, 'current': VERSION, 'installed': installed, 'bin': str(b),
-            'next': f'add {b} to PATH, then: forgeloop install <project> --apply'}
+    out = {'engine': str(dest), 'version': VERSION, 'current': VERSION, 'installed': installed, 'bin': str(b), 'on_path': on_path(b)}
+    if add_path:
+        out['path'] = add_to_path(b)
+        out['next'] = 'forgeloop install <project> --apply (in a new terminal)'
+    elif out['on_path']:
+        out['next'] = 'forgeloop install <project> --apply'
+    else:
+        how = f'add {b} under Environment Variables > User > Path' if os.name == 'nt' else f'export PATH="{b}:$PATH"'
+        out['next'] = f'{b} is not on PATH. Re-run setup with --path to add it to your user PATH, or {how}. Then: forgeloop install <project> --apply'
+    return out
 
 
 def vendor():
@@ -58,7 +93,7 @@ def vendor():
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else 'version'
     if cmd == 'setup':
-        out = setup()
+        out = setup('--path' in sys.argv[2:])
     elif cmd == 'vendor':
         out = vendor()
     elif cmd == 'version':

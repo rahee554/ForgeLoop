@@ -441,3 +441,24 @@
 @media (max-width: 560px) {
   .run-strip .spacer { flex-basis: 100%; height: 0; }
 }
+
+/* 0.6.1: Status, Tests, Logs, Lessons */
+.log-page { max-height: 62vh; min-height: 220px; }
+.log-controls .search { flex: 1 1 200px; max-width: 320px; }
+.test-output { max-height: 60vh; min-height: 160px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.is-current td { background: var(--accent-soft); }
+.lesson-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--sp-3); }
+.lesson-cat { display: flex; flex-direction: column; gap: var(--sp-2); align-items: stretch; text-align: left; padding: var(--sp-3) var(--sp-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); color: inherit; font: inherit; cursor: pointer; min-width: 0; }
+.lesson-cat:hover { background: var(--surface-2); }
+.lesson-cat.is-active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.lesson-cat:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.lesson-lines { margin: 0; padding-left: 16px; font-size: var(--fs-sm); color: var(--text-2); display: flex; flex-direction: column; gap: 3px; }
+.lesson-trend { font-size: var(--fs-xs); color: var(--muted); }
+.trend-up, .trend-new { color: var(--ok); }
+.trend-down { color: var(--warn); }
+.lessons { margin: 0; padding: 0; list-style: none; }
+.lesson { display: flex; gap: var(--sp-4); align-items: flex-start; justify-content: space-between; padding: var(--sp-3) 0; flex-wrap: wrap; }
+.lesson .need-main { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.lesson-actions { flex-shrink: 0; }
+.lesson-add .input:not(.select) { flex: 1 1 240px; min-width: 0; }
+@media (max-width: 700px) { .log-controls .search { max-width: none; } .lesson-actions { width: 100%; } }

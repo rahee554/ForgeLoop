@@ -1,6 +1,6 @@
 // App shell: hash router, live data, chrome (nav, header, theme) and safe re-rendering.
 import { h, $, $$ } from './core/dom.js';
-import { fetchState, post, watch } from './core/api.js';
+import { fetchState, post, connectLive } from './core/api.js';
 import { derive } from './core/model.js';
 import { icon } from './components/icons.js';
 import { toast } from './components/toast.js';
@@ -18,6 +18,10 @@ import agents from './pages/agents.js';
 import quality from './pages/quality.js';
 import historyPage from './pages/history.js';
 import workspace from './pages/workspace.js';
+import status from './pages/status.js';
+import tests from './pages/tests.js';
+import logs from './pages/logs.js';
+import lessons from './pages/lessons.js';
 
 const PAGES = [
   { id: 'overview', label: 'Overview', render: overview },
@@ -30,6 +34,10 @@ const PAGES = [
   { id: 'agents', label: 'Agents', render: agents, count: (s, d) => d.running.length, tone: 'live' },
   { id: 'quality', label: 'Quality', render: quality, count: (s, d) => d.openFindings.length + d.failingTests.length, tone: 'warn' },
   { id: 'history', label: 'History', render: historyPage },
+  { id: 'tests', label: 'Tests', render: tests, count: (s) => (s.testruns?.running ? 1 : 0), tone: 'live', countLabel: 'test run in progress' },
+  { id: 'logs', label: 'Logs', render: logs },
+  { id: 'lessons', label: 'Lessons', render: lessons, count: (s) => s.lessons?.summary?.total || 0, countLabel: 'lessons' },
+  { id: 'status', label: 'Status', render: status },
   { id: 'workspace', label: 'Workspace', render: workspace },
 ];
 const POLL_MS = 15000;
@@ -49,7 +57,7 @@ const ctx = () => ({
   state: app.state, d: app.d, route: app.route, ui: (app.ui[app.route.page] ||= {}),
   openTask: (id) => { location.hash = href(app.route.page, id); },
   go: (page) => { location.hash = href(page); },
-  rerender: () => render({ force: true }), refresh: () => load(), post, toast,
+  rerender: () => render({ force: true }), soft: () => render(), refresh: () => load(), post, toast,
 });
 
 /** True while the user is typing or choosing in a form control: live refreshes wait until blur. */
@@ -92,7 +100,8 @@ function renderLive() {
   const el = $('#live');
   el.dataset.state = app.live;
   $('#live-text').textContent = labels[app.live];
-  el.title = app.live === 'live' ? 'Receiving live updates' : 'Live updates paused; retrying automatically';
+  const via = app.ws ? 'WebSocket' : 'SSE (WebSocket unavailable)';
+  el.title = app.live === 'live' ? `Receiving live updates over ${via}` : 'Live updates paused; retrying automatically';
 }
 
 function renderPage() {
@@ -139,7 +148,7 @@ async function load() {
     try {
       const { state, changed } = await fetchState();
       app.loadedAt = Date.now();
-      if (app.live === 'offline' || app.live === 'connecting') app.live = app.sse ? 'live' : 'reconnecting';
+      if (app.live === 'offline' || app.live === 'connecting') app.live = app.sse || app.ws ? 'live' : 'reconnecting';
       if (!changed && app.state && Date.now() - app.renderedAt < STALE_MS) { renderLive(); return; }
       app.state = state;
       app.d = derive(state);
@@ -209,14 +218,28 @@ function init() {
     requestAnimationFrame(() => $('#content [data-search]')?.focus());
   });
 
-  app.sse = false;
-  watch(scheduleLoad, (status) => {
-    app.sse = status === 'live';
-    if (app.live !== 'offline' || status === 'live') app.live = status;
-    if (app.state) renderLive();
+  app.sse = false; app.ws = false;
+  // WebSocket first (full snapshot, then deltas); SSE change pings are the fallback and trigger a refetch.
+  connectLive({
+    onState: (st) => {
+      if (!st) { scheduleLoad(); return; }
+      app.loadedAt = Date.now();
+      app.state = st;
+      app.d = derive(st);
+      render();
+    },
+    onStatus: ({ state, transport }) => {
+      app.ws = state === 'live' && transport === 'ws';
+      app.sse = state === 'live' && transport === 'sse';
+      if (app.live !== 'offline' || state === 'live') app.live = state;
+      if (app.state) renderLive();
+    },
   });
-  // Poll every 15 s as a fallback for SSE; every 3 s while the runner works, since its log is not an SSE source.
-  setInterval(() => { if (app.state?.runner?.running || Date.now() - app.loadedAt >= POLL_MS) load(); }, RUNNING_POLL_MS);
+  // Without the socket, poll every 15 s (3 s while the runner works). With it, only refresh relative times ("5m ago").
+  setInterval(() => {
+    if (app.ws) { if (Date.now() - app.renderedAt >= STALE_MS) render(); return; }
+    if (app.state?.runner?.running || Date.now() - app.loadedAt >= POLL_MS) load();
+  }, RUNNING_POLL_MS);
   load();
 }
 

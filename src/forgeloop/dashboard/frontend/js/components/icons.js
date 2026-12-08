@@ -37,7 +37,11 @@ const PATHS = {
   play: 'M7 4.5v15l12-7.5z',
   stop: 'M6.5 6.5h11v11h-11z',
   terminal: 'M3.5 5h17v14h-17zM7.5 9.5l3 2.5-3 2.5M12.5 15h4',
-  note: 'M5 4h14v16H5zM8.5 8.5h7M8.5 12h7M8.5 15.5h4',
+  status: 'M3 12h4l2.5-6 4 12 2.5-6H21',
+  tests: 'M9 3h6M10 3v6.5L4.8 18.2A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-2.8L14 9.5V3M7.5 15h9',
+  logs: 'M4 5h16v14H4zM7.5 9h9M7.5 12h9M7.5 15h5',
+  lessons: 'M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 20.5h5',
+  note:'M5 4h14v16H5zM8.5 8.5h7M8.5 12h7M8.5 15.5h4',
 };
 
 export function icon(name, { size = 18, label } = {}) {

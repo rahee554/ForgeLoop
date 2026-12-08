@@ -15,7 +15,7 @@ COMMANDS = {
     'agents': S + 'agents.py', 'environment': S + 'environment.py', 'maintenance': S + 'maintenance.py',
     'clean-stray': S + 'clean-stray.py', 'install': S + 'install.py', 'migrate': S + 'migrate.py', 'browser': S + 'browser.py',
     'import-markdown-tasks': S + 'import-markdown-tasks.py', 'analyze-project': S + 'analyze-project.py',
-    'analyze-resources': S + 'analyze-resources.py', 'clean-logs': S + 'clean-logs.py',
+    'analyze-resources': S + 'analyze-resources.py', 'clean-logs': S + 'clean-logs.py', 'learn': S + 'learn.py', 'mcp': S + 'mcp-server.py',
     'setup': S + 'engine.py', 'vendor': S + 'engine.py', 'version': S + 'engine.py',
 }
 ENGINE_CMDS = {'setup', 'vendor', 'version'}

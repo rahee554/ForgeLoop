@@ -47,6 +47,7 @@ def run_test(testid):
     with transaction() as s:
         s['tests'][testid]['runs'].append(run);event(s,'test-run',test=testid,status=status,run=run['id'])
         if status!='pass':
+            import lessons;lessons.capture(f"Test {testid} {status} (exit {rc}); see log {name}",'testing',tags='test,'+testid.lower(),task=x['tasks'][0],kind='failed',confidence=0.4,days=45)
             from findings import record
             record(s,title='Test did not pass: '+testid,evidence=f'{status}; exit={rc}; log={name}',tasks=x['tasks'],source='test:'+testid,severity='medium',run_id=run['id'])
     return run

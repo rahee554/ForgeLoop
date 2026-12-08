@@ -3,7 +3,7 @@
 @../AGENTS.md
 
 ## Claude Code specifics
-- **Skills are slash commands:** `/project-onboard`, `/project-run`, `/project-status`, `/project-migrate`, `/environment-setup`, `/project-testing`, `/readme-maintenance`, `/lean-engineering`.
+- **Skills are slash commands:** `/project-onboard`, `/project-run`, `/project-status`, `/project-migrate`, `/environment-setup`, `/project-testing`, `/project-architect`, `/project-ponytail`, `/project-docs`, `/project-skill-scout`.
 - **Model choice:**
   - Coordinator: the main session (Opus).
   - Haiku: inventory and mechanical work.
