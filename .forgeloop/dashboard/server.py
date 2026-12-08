@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"core"))
 from agent_manager import snapshot
+import registry
 from project import P,ROOT,ENV,read,stats,load,atomic,ready,transaction,event,require
 TOKEN=secrets.token_urlsafe(32)
 UI=P/'dashboard/frontend'; LOG=P/'logs'
@@ -15,6 +16,28 @@ def telemetry():
         try:result.append(load(f))
         except (ValueError,OSError):pass
     return result
+def frontmatter(path):
+    meta={}
+    try:lines=path.read_text(encoding='utf-8').splitlines()
+    except OSError:return meta
+    if not lines or lines[0].strip()!='---':return meta
+    for line in lines[1:40]:
+        if line.strip()=='---':break
+        if ':' in line:
+            k,v=line.split(':',1);meta[k.strip()]=v.strip().strip('"')
+    return meta
+INTEGRATIONS=[('Claude Code','.claude/CLAUDE.md','agents, skills, hooks, permissions'),('Shared contract (Codex, Cursor, Copilot, Jules, Amp…)','AGENTS.md','reads AGENTS.md natively'),('Gemini CLI','GEMINI.md','or set contextFileName to AGENTS.md'),('Cursor rules','.cursor/rules','optional project rules'),('GitHub Copilot','.github/copilot-instructions.md','optional'),('Codex config','.codex','optional local config')]
+def roster():
+    agents=[]
+    for f in sorted((ROOT/'.claude/agents').glob('*.md')):
+        m=frontmatter(f);name=m.get('name',f.stem)
+        group='critic' if name.startswith('critic-') else 'worker' if name.startswith('worker-') else 'specialist'
+        agents.append({'name':name,'description':m.get('description',''),'model':m.get('model','inherit'),'effort':m.get('effort',''),'group':group})
+    skills=[]
+    for f in sorted((ROOT/'.claude/skills').glob('*/SKILL.md')):
+        m=frontmatter(f);skills.append({'name':m.get('name',f.parent.name),'description':m.get('description','')})
+    integrations=[{'name':n,'path':p,'note':d,'present':(ROOT/p).exists()} for n,p,d in INTEGRATIONS]
+    return {'agents':agents,'skills':skills,'integrations':integrations}
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         from urllib.parse import urlsplit
@@ -38,9 +61,9 @@ class Handler(BaseHTTPRequestHandler):
                 except (OSError,ConnectionError):pass
                 return
             elif path=='/api/state':
-                s=read();data=json.dumps({'stats':stats(s),'tasks':[{**{k:v for k,v in t.items() if k!='lease'},'ready':ready(s,t)} for t in s['tasks'].values()],'events':s['events'][-100:][::-1],'decisions':s['decisions'][-50:][::-1],'activity':telemetry(),'live':snapshot(),'policy':load(ENV),'tests':s['tests'],'findings':s['findings'],'changelog':[e for e in reversed(s['events']) if e['action'] in ('commit','complete','reopen','fix-planned','finding-verified','decision','settings-update')][:100],'commits':s['commits'],'backups':s['backups'],'environment':load(P/'runtime/environment-report.json') if (P/'runtime/environment-report.json').exists() else {},'token':TOKEN,'maintenance':load(P/'runtime/maintenance.json') if (P/'runtime/maintenance.json').exists() else {},'logs':{'count':sum(1 for f in LOG.glob('*') if f.is_file()),'bytes':sum(f.stat().st_size for f in LOG.glob('*') if f.is_file())}},ensure_ascii=False).encode();mime='application/json'
-            elif path=='/icon.svg':
-                data=(ROOT/'.forgeloop/dashboard/assets/icon.svg').read_bytes();mime='image/svg+xml'
+                s=read();data=json.dumps({'stats':stats(s),'tasks':[{**{k:v for k,v in t.items() if k!='lease'},'ready':ready(s,t)} for t in s['tasks'].values()],'events':s['events'][-100:][::-1],'decisions':s['decisions'][-50:][::-1],'activity':telemetry(),'live':snapshot(),'policy':load(ENV),'tests':s['tests'],'findings':s['findings'],'changelog':[e for e in reversed(s['events']) if e['action'] in ('commit','complete','reopen','fix-planned','finding-verified','decision','settings-update')][:100],'commits':s['commits'],'backups':s['backups'],'environment':load(P/'runtime/environment-report.json') if (P/'runtime/environment-report.json').exists() else {},'token':TOKEN,'roster':roster(),'root':str(ROOT),'projects':registry.projects(ROOT),'version':(P/'VERSION').read_text().strip() if (P/'VERSION').exists() else '','maintenance':load(P/'runtime/maintenance.json') if (P/'runtime/maintenance.json').exists() else {},'logs':{'count':sum(1 for f in LOG.glob('*') if f.is_file()),'bytes':sum(f.stat().st_size for f in LOG.glob('*') if f.is_file())}},ensure_ascii=False).encode();mime='application/json'
+            elif path in ('/icon.svg','/logo.svg'):
+                data=(P/'dashboard/assets'/path[1:]).read_bytes();mime='image/svg+xml'
             elif path in ('/','/app.js','/style.css'):
                 name={'/':'index.html','/app.js':'app.js','/style.css':'style.css'}[path];data=(UI/name).read_bytes();mime={'/':'text/html','/app.js':'text/javascript','/style.css':'text/css'}[path]
             else:self.send_error(404);return
@@ -77,7 +100,7 @@ if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--port',type=int);p.add_argument('--no-browser',action='store_true');a=p.parse_args();port=a.port if a.port is not None else load(ENV)['dashboard']['preferred_port']
     try:server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
     except OSError:server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
-    url=f'http://127.0.0.1:{server.server_port}';atomic(P/'runtime/dashboard.json',{'url':url,'pid':os.getpid()});print('Project dashboard: '+url,flush=True)
+    url=f'http://127.0.0.1:{server.server_port}';atomic(P/'runtime/dashboard.json',{'url':url,'pid':os.getpid()});_pj=read()['project'];registry.register(ROOT,_pj.get('name') if _pj.get('onboarded') else ROOT.name,url);print('Project dashboard: '+url,flush=True)
     def maintain_loop():
         from maintenance import run
         while True:

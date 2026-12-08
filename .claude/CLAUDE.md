@@ -1,27 +1,18 @@
-# ForgeLoop — operating contract
+# ForgeLoop — Claude Code
 
-This repository is a stack-agnostic project harness. Do not mistake its tooling for the application. Respect existing user code and instructions. On first run inspect `python .forgeloop/scripts/project.py status`; if not onboarded, use `/project-onboard`. Otherwise use `/project-run` and resume durable state. Never invent completion, tests, reviews, commits or agent activity.
+@../AGENTS.md
 
-## Small context, durable state
-- Read `.forgeloop/config/environment.json` and `.forgeloop/docs/protocols/commands.md`; load only the relevant protocol/skill, not every document or entire plan. `project.py ready`, `show ID`, `status`, `scan` are the canonical views. JSON task state is authoritative; use CLI transactions, never hand-edit live plan JSON.
-- Ask only unresolved high-impact onboarding questions. Infer existing stack from manifests and code. Record assumptions, acceptance criteria, testability and decisions. Plan all known scope before coding, with explicit dependency DAG and file ownership. Update plan when new evidence appears. User docs belong in `docs/`; agent-only procedures in `.forgeloop/`.
-- Follow `/lean-engineering`: question necessity, reuse existing features, prefer smallest correct solution, measure CPU/RAM/latency where relevant. Do not cut security, required features or tests to save tokens.
+The shared contract above applies to every runtime. The rules below cover Claude Code specifics.
 
-## Orchestration
-- Coordinator is Opus or main session; Haiku for narrow inventory/mechanical work; Sonnet for implementation; Opus for architectural, UI and security decisions. Select appropriate specialist, not one agent for every file. Limits are ceilings, not targets. Read runtime policy before dispatch; track actual agent IDs, including reviewers and nested agents in a coordinator roster. Never exceed total/model quotas; the task store enforces claimed task quotas, not all Claude processes. If capacity is unknown, serialize. Reserve blocker capacity when feasible. No recursive spawning beyond configured depth; if unsupported, ask coordinator to spawn instead.
-- Claim task before editing; pass ID, scope, acceptance, owner, lease, and exact files. Snapshot explicit files before touching them. No overlapping writers. Worktree isolation is optional but reconcile into main checkout before recording tests/commit; don't claim separate worktree states are shared. Agents finding blockers create a scoped fix task, report dependency, and delegate when capacity allows. Continue independent work. Never assume a blocked dependency works; mock documented interfaces only and re-test integrated result.
-- Each task: claim → snapshot → implement → register/run actual tests → submit evidence → independent review → complete → verified task/batch commit. Review failure means reopen, fix, rerun and re-review. Normal one independent reviewer; high/critical five/eight distinct reviewers; roundtable 5–10 for significant changes. Security defects cannot be outvoted. Read `.forgeloop/docs/protocols/review.md`. No fabrication or self-review. Stop after bounded retries and document blocker.
-- Before each commit use `quality.py commit` with explicit task IDs; do not `git add -A`, force push, reset or overwrite user changes. Preserve backups on failure. Never push unless authorized. Use maintenance report/delete per policy and inspect old logs; only generated logs are managed. Run final integration tests and record gaps, not just unit tests.
-- Standard mode asks for sensitive operations; isolated dev bypass is opt-in and not a sandbox. No production mutation, secret exposure, unapproved external scripts, or destructive Git. Never change permission modes to overcome denial. External skills require source/license/pin inspection and approval before executable installation.
+## Orchestration in Claude Code
+- Coordinator is Opus or the main session; Haiku for narrow inventory and mechanical work; Sonnet for implementation; Opus for architecture, UI and security decisions. Pick the right specialist from `.claude/agents/`, not one agent for every file.
+- Read runtime policy before dispatch. Track actual agent IDs, including reviewers and nested agents, in a coordinator roster. The task store enforces claimed-task quotas, not all Claude processes. Reserve blocker capacity when feasible. No recursive spawning beyond configured depth; if unsupported, ask the coordinator to spawn instead.
+- Worktree isolation is optional, but reconcile into the main checkout before recording tests or committing.
+- Skills are available as slash commands: `/project-onboard`, `/project-run`, `/project-status`, `/project-migrate`, `/environment-setup`, `/build-optimization`, `/fast-browser-testing`, `/readme-maintenance`, `/lean-engineering` and others.
 
 ## Environment and low-token execution
-- Onboarding runs `/environment-setup` before implementation. Use `environment.py` inventory to infer and provision compatible dependencies; respect standard/isolated dev approval boundaries. Use `/build-optimization` when compilation or VM testing matters. No blind global installs.
-- Ask the compact CLI `answer.py next|task ID|blockers|testing|policy|tree|summary` instead of reading plan JSON. Use deterministic test checks first; `/fast-browser-testing` selects local browser automation. Only `visual-test-haiku` reads screenshots, other agents receive short text summaries. If project requires a visual test and the cheap model is unavailable, report it as pending.
-
-## Existing project migration
-For pre-existing projects, ask if the owner wants the current management setup retained, updated, or audited only. Use `/project-migrate` to compare current implementation against old docs, agents, skills and hooks. Archive approved stale or redundant files reversibly; do not silently replace instructions, delete user files, or reset history. Plan from the actual current project, not the previous plan's assumptions.
-
-After verified user-facing changes, use `/readme-maintenance` to update affected README sections, documentation, and the project changelog in the same task or batch.
+- Onboarding runs `/environment-setup` before implementation. Use `environment.py` inventory to provision compatible dependencies within standard/isolated-dev approval boundaries. No blind global installs. Use `/build-optimization` when compilation or VM testing matters.
+- Use deterministic test checks first; `/fast-browser-testing` selects local browser automation. Only `visual-test-haiku` reads screenshots; other agents get short text summaries. If a visual test is required and the cheap model is unavailable, report it as pending.
 
 ## Live monitoring
-Use `python .forgeloop/scripts/answer.py agents` and `sessions` for observed runtime data. Match scheduler claims to actual agents explicitly; do not equate claims with native activity. Do not write directly to telemetry SQLite or infer active processes from missing stop events. Keep user project files separate from ForgeLoop internals.
+Lifecycle hooks record sessions and sub-agents automatically. Use `python .forgeloop/scripts/answer.py agents` and `sessions` for observed runtime data. Match scheduler claims to actual agents explicitly; do not equate claims with native activity. Do not write directly to telemetry SQLite or infer active processes from missing stop events.

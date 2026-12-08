@@ -2,7 +2,7 @@
 import sys,subprocess,shutil,json,os
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]; HERE=Path(__file__).resolve().parent
-COMMANDS={'dashboard':('dashboard',[]),'setup':('environment',[]),'configure':('configure',[]),'status':('answer',['summary']),'answer':('answer',[]),'task':('project',[]),'test':('quality',[]),'findings':('findings',[]),'clean':('maintenance',[]),'backup':('quality',['snapshot']),'restore':('migrate',['restore']),'migrate':('migrate',[]),'browser':('browser',[]),'doctor':('doctor',[]),'install':('install',[]),'update':('install',[])}
+COMMANDS={'dashboard':('dashboard',[]),'setup':('environment',[]),'configure':('configure',[]),'status':('answer',['summary']),'answer':('answer',[]),'task':('project',[]),'test':('quality',[]),'findings':('findings',[]),'clean':('maintenance',[]),'backup':('quality',['snapshot']),'restore':('migrate',['restore']),'migrate':('migrate',[]),'browser':('browser',[]),'doctor':('doctor',[]),'agent':('agents',[]),'projects':('projects',[]),'install':('install',[]),'update':('install',[])}
 def run(cmd,args):
     if cmd in ('claude','start'):
         exe=shutil.which('claude')

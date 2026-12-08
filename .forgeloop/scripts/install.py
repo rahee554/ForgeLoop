@@ -9,7 +9,7 @@ def safe(dest,rel):
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('destination');ap.add_argument('--apply',action='store_true');ap.add_argument('--upgrade-v01',action='store_true');a=ap.parse_args();dest=Path(a.destination).resolve()
     if dest==ROOT or not dest.is_dir():sys.exit('Choose a different existing project directory')
-    baseline=json.loads((F/'templates/legacy-v0.1.0-hashes.json').read_text());legacy=dest/'.claude/.project';has_old=legacy.exists();conflicts=[];actions=[];retire=[];preserve=[]
+    baseline=json.loads((F/'templates/legacy-v0.1.0-hashes.json').read_text());legacy=dest/'.claude/.project';has_old=legacy.exists();conflicts=[];merge=[];actions=[];retire=[];preserve=[]
     if has_old and not a.upgrade_v01:sys.exit('Legacy installation detected. Stop Claude/dashboard and preview with --upgrade-v01.')
     if a.upgrade_v01 and not has_old:sys.exit('No v0.1.0 project found.')
     if a.upgrade_v01:
@@ -24,13 +24,16 @@ def main():
         if (dest/'.forgeloop').exists():sys.exit('Existing .forgeloop directory: resolve manually before upgrade.')
     for src in sorted(ROOT.rglob('*')):
         rel=src.relative_to(ROOT);parts=rel.parts
-        if parts[0] not in ('.forgeloop','.claude','forgeloop.cmd') or not src.is_file() or src.is_symlink() or '__pycache__' in parts or src.suffix=='.pyc':continue
+        if parts[0] not in ('.forgeloop','.claude','forgeloop.cmd','AGENTS.md') or not src.is_file() or src.is_symlink() or '__pycache__' in parts or src.suffix=='.pyc':continue
         if parts[0]=='.forgeloop' and parts[1] in ('runtime','logs','backups','archive','artifacts'):continue
         if rel.as_posix() in ('.claude/settings.local.json','.claude/settings.backup.json'):continue
         target=dest/rel
         if not safe(dest,rel):conflicts.append(str(rel)+' (symlink)');continue
         if target.exists():
             if target.is_file() and sha(target)==sha(src):continue
+            if rel.as_posix()=='AGENTS.md' and target.is_file():
+                # Never overwrite a user's AGENTS.md: stage ours for a reviewed merge (project-migrate).
+                merge.append('AGENTS.md -> merge .forgeloop/AGENTS.forgeloop.md');actions.append((src,dest/'.forgeloop/AGENTS.forgeloop.md'));continue
             if a.upgrade_v01 and target.is_file() and baseline.get(rel.as_posix())==sha(target):pass
             else:conflicts.append(str(rel));continue
         actions.append((src,target))
@@ -44,7 +47,7 @@ def main():
             else:preserve.append(name)
         # A modified root contract must be explicitly merged; don't shadow it.
         if 'CLAUDE.md' in preserve:conflicts.append('CLAUDE.md (merge existing instructions first)')
-    print(json.dumps({'apply':a.apply,'files_to_install':len(actions),'conflicts':conflicts,'legacy_retire':[str(p.relative_to(dest)) for p in retire],'legacy_preserve':preserve},indent=2))
+    print(json.dumps({'apply':a.apply,'files_to_install':len(actions),'conflicts':conflicts,'legacy_retire':[str(p.relative_to(dest)) for p in retire],'legacy_preserve':preserve,'merge_required':merge},indent=2))
     if conflicts:return 2
     if not a.apply:return 0
     archive=dest/'.forgeloop/archive'/('upgrade-'+uuid.uuid4().hex)

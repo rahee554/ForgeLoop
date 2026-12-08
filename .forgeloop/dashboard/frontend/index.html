@@ -1,1 +1,40 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ForgeLoop</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head><body><aside><div class="brand"><img class="mark" src="/icon.svg" alt=""><div>FORGELOOP<small>Claude workspace</small></div></div><nav id="nav"><button data-view="overview" class="active">Overview</button><button data-view="tasks">Tasks & dependencies</button><button data-view="agents">Agents & quotas</button><button data-view="testing">Testing & coverage</button><button data-view="findings">Findings & fixers</button><button data-view="changelog">Changelog</button><button data-view="git">Commits & backups</button><button data-view="activity">Activity</button><button data-view="decisions">Decisions</button><button data-view="settings">Configuration</button></nav><footer><span class="dot"></span> Local workspace<br><small>Local control · v0.1</small></footer></aside><main><header><div><div class="eyebrow">WORKSPACE / PROJECT</div><h1 id="name">ForgeLoop</h1><p id="scope"></p></div><div class="live" id="live">Connecting…</div></header><section id="metrics" class="metrics"></section><section id="content"></section></main><dialog id="detail"><div class="dialoghead"><h2 id="detailtitle"></h2><button id="close" aria-label="Close">×</button></div><div id="detailbody"></div></dialog></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ForgeLoop</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<aside class="side">
+  <a class="brand" href="#overview" aria-label="ForgeLoop home">
+    <img src="/icon.svg" alt="" width="34" height="34">
+    <span><b>Forge<i>Loop</i></b><small id="ver">Agent workspace</small></span>
+  </a>
+  <nav id="nav" aria-label="Sections"></nav>
+  <div class="side-foot">
+    <div class="pill" id="mode">standard</div>
+    <small>Local only · 127.0.0.1</small>
+  </div>
+</aside>
+<main>
+  <header class="top">
+    <div class="title">
+      <div class="crumbs"><span id="crumb">Overview</span><code id="root" title="Project directory"></code></div>
+      <h1 id="name">ForgeLoop</h1>
+      <p id="scope"></p>
+    </div>
+    <div class="live" id="live" role="status"><span class="dot"></span><span id="livetext">Connecting…</span></div>
+  </header>
+  <section id="content" tabindex="-1"></section>
+</main>
+<dialog id="detail" class="sheet">
+  <div class="sheet-head"><h2 id="detailtitle"></h2><button id="close" class="icon-btn" aria-label="Close">✕</button></div>
+  <div id="detailbody"></div>
+</dialog>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
