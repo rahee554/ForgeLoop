@@ -73,11 +73,22 @@ def command(runtime, focus=''):
     # Unattended runs load only the project's settings: personal user-level hooks (remote approval, session sharing)
     # can wait for a person forever and would stall a headless session before it starts.
     prompt = PROMPT + (f' Start with these tasks first: {focus}.' if focus else '')
+    bypass = bypass_enabled()
     if runtime == 'codex':
         exe = shutil.which('codex')
-        return [exe, 'exec', '--full-auto', prompt] if exe else None
+        return ([exe, 'exec', '--dangerously-bypass-approvals-and-sandbox', prompt] if bypass else [exe, 'exec', '--full-auto', prompt]) if exe else None
     exe = shutil.which('claude')
-    return [exe, '-p', prompt, '--output-format', 'stream-json', '--verbose', '--setting-sources', 'project,local'] if exe else None
+    extra = ['--permission-mode', 'bypassPermissions'] if bypass else []
+    return [exe, '-p', prompt, '--output-format', 'stream-json', '--verbose', '--setting-sources', 'project,local'] + extra if exe else None
+
+
+def bypass_enabled():
+    """Owner opt-in (environment.json runner.bypass_permissions): unattended runs skip every permission check.
+    The project's deny rules and hooks still apply; only the prompts are skipped."""
+    try:
+        return bool((load(ENV).get('runner') or {}).get('bypass_permissions'))
+    except Exception:
+        return False
 
 
 def trusted(runtime='claude'):
@@ -190,7 +201,11 @@ def supervise(runtime, focus=''):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('cmd', choices=['start', 'stop', 'status', 'supervise']); ap.add_argument('--runtime', choices=['claude', 'codex'], default='claude'); ap.add_argument('--focus', default='', help='comma-separated task IDs to start with')
+    ap.add_argument('--bypass', choices=['on', 'off'], help='owner opt-in: unattended runs skip all permission prompts (saved in environment.json runner.bypass_permissions)')
     a = ap.parse_args()
+    if a.bypass:
+        from project import atomic
+        env = load(ENV); env.setdefault('runner', {})['bypass_permissions'] = a.bypass == 'on'; atomic(ENV, env)
     if a.cmd == 'supervise':
         return supervise(a.runtime, a.focus)
     print(json.dumps({'start': lambda: start(a.runtime, a.focus), 'stop': stop, 'status': status}[a.cmd](), indent=2))

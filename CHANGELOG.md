@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.6
+
+- **`runner start --bypass on|off`:** an owner opt-in, saved as `runner.bypass_permissions` in environment.json. Unattended Claude runs use `--permission-mode bypassPermissions`, and Codex runs `--dangerously-bypass-approvals-and-sandbox`. Deny rules and hooks still apply.
+
 ## 0.6.5
 
 - **Self-unblocking work:** a refused claim returns `next_action` (review cap: the review tasks, oldest first; quota/file conflict: the running tasks; deps: the dependency tasks). `fl.py answer next` / MCP `next_work` give one prioritized queue (reviews, stale recovery, self-fixable blockers, ready tasks by critical path) with reasons and a parallel batch size within quotas.
