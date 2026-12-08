@@ -7,7 +7,8 @@ standard library only, regex over the command with quoted text removed.
 
 This is a hygiene check, not a security boundary: permissions in settings.json are.
 """
-import json, re, sys
+import json
+import os, re, sys
 
 QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
 HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?.*?^\s*\1\s*$", re.S | re.M)
@@ -38,7 +39,9 @@ def main():
     except Exception:
         return 0  # hygiene only; never break the session on malformed input
     if issues:
-        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'ask',
+        # Autonomous mode never asks: refuse with the reason so the agent rewrites the command and continues.
+        decision = 'deny' if os.environ.get('FORGELOOP_MODE') == 'autonomous' else 'ask'
+        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': decision,
                                                  'permissionDecisionReason': 'ForgeLoop shell hygiene: ' + '; '.join(issues[:3])}}))
     return 0
 

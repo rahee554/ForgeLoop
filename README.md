@@ -73,6 +73,8 @@ flowchart LR
 | **Never stop halfway** | "Not built yet" is work, not a blocker. A task can only be blocked as a dependency on an existing fix task, or with a recorded owner-decision, credentials, capacity or external reason. |
 | **No duplicates, no chaos** | Imports reject duplicate tasks. Claims enforce model quotas, file ownership and a review-backlog limit. Leases reveal abandoned work. |
 | **Safe by default** | Standard permission mode asks before sensitive actions. Commits are task-scoped: no `git add -A`, no force push, no automatic push. A Bash guard catches unquoted redirects and mangled Windows paths before they litter your repo. |
+| **Fully autonomous** | The owner grants permissions once. Agents never ask: they decide, record decisions, block owner-only items and keep working until the plan is done. |
+| **Fits the project** | Only the agents and skills that match the detected stack are installed; onboarding writes project-specific agents for the rest. |
 | **Low token use** | Instruction files are short indexes of links. Agents load one protocol or skill at a time. Screenshot review goes to the cheapest model. |
 | **Self-checking setup** | `doctor` flags oversized or contradictory instructions, broad permissions, invalid hooks, reviewers with write access, personal paths and root clutter. |
 
@@ -93,7 +95,7 @@ Light theme by default, with a dark toggle.
 
 | Runtime | Entry point |
 |---|---|
-| Claude Code | `.claude/CLAUDE.md` (imports `AGENTS.md`), plus 36 role agents, 20 skills, lifecycle hooks and permission profiles |
+| Claude Code | `.claude/CLAUDE.md` (imports `AGENTS.md`), plus role agents and skills chosen for the project's stack, lifecycle hooks and permission profiles |
 | Codex · Cursor · Copilot · Jules · Amp · Aider | `AGENTS.md` |
 | Gemini CLI | set `contextFileName` to `AGENTS.md` |
 

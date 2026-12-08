@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- Fully autonomous mode: the owner grants permissions once (`autonomy.py request|grant`, `configure.py --mode autonomous`). After that nothing prompts. Ungranted actions are refused, not asked, and the agent records an owner-decision block and moves on. The Stop hook keeps the session working while ready or review tasks remain, with a no-progress guard.
+- Scope-based install: only the agents and skills that match the project's detected stack are copied (`templates/catalog.json`, `--tags`, `--all-agents`). project-onboard writes project-specific agents for whatever is missing.
+- project-onboard runs end to end without waiting: it infers and records assumptions as decisions instead of asking.
+- `migrate-import` adopts an existing plan (tasks, findings, decisions) and relaxes dependencies of done tasks on unfinished ones, with a report. `import-markdown-tasks.py` converts markdown task folders.
+- doctor checks autonomous settings; shell guard denies instead of asking in autonomous mode.
+
 ## 0.3.0
 
 - Works with any agent: `AGENTS.md` shared contract (Codex, Cursor, Copilot, Gemini and others). `agents.py` reports non-Claude sessions to the dashboard.

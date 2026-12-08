@@ -10,6 +10,7 @@ ForgeLoop is the project's management harness, not the application. Keep this fi
    - Otherwise follow **project-run**.
 2. **Read the plan through `answer.py`** only. Change it through `project.py` only. Never open or edit `plan.json`.
 3. **Never stop halfway.** Missing work becomes a task that you delegate or do, then you resume. Stop only for a recorded, legitimate reason.
+   - **Never ask the owner** in autonomous mode: decide, record a `decision`, or block with `--kind owner-decision` and continue. See [autonomy.md](.forgeloop/docs/protocols/autonomy.md).
 4. **Never claim** tests, reviews, commits or agent activity that did not happen. Real evidence or nothing.
 5. **Respect** existing user code, quotas in `environment.json`, file ownership and approval boundaries. No destructive Git, no push unless authorized, no production changes, no secrets.
 
@@ -23,6 +24,7 @@ ForgeLoop is the project's management harness, not the application. Keep this fi
 | review or run a roundtable | [review.md](.forgeloop/docs/protocols/review.md) |
 | commit | [git.md](.forgeloop/docs/protocols/git.md) |
 | create files, write instructions, run shell commands | [hygiene.md](.forgeloop/docs/protocols/hygiene.md) |
+| run without prompts or grant permissions | [autonomy.md](.forgeloop/docs/protocols/autonomy.md) |
 | use a non-Claude runtime | [runtimes.md](.forgeloop/docs/protocols/runtimes.md) |
 
 ## Skills and roles

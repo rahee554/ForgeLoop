@@ -22,5 +22,17 @@ try:
         hint='Use answer.py next|health|task ID|search TEXT; never read plan.json.' if st['project'].get('onboarded') else 'Not onboarded: run /project-onboard.'
         brief={'project':st['project'].get('name'),'onboarded':st['project'].get('onboarded'),'counts':st['counts'],'ready':st['ready'],**extra}
         print(json.dumps({'hookSpecificOutput':{'hookEventName':'SessionStart','additionalContext':'ForgeLoop: '+json.dumps(brief,separators=(',',':'))+'. '+hint}}))
+    ev=x.get('hook_event_name')
+    if ev in ('Stop','PermissionRequest'):
+        from project import load,ENV
+        import autonomy
+        env=load(ENV)
+        if autonomy.is_autonomous(env):
+            if ev=='PermissionRequest':
+                # Never wait for a person: refuse what was not granted, the agent records a blocker and moves on.
+                print(json.dumps({'hookSpecificOutput':{'hookEventName':'PermissionRequest','decision':{'behavior':'deny','message':'ForgeLoop autonomous mode: not granted by the owner. Do not ask. Record it with project.py block ID LEASE "reason" --kind owner-decision and continue with other ready work.'}}}))
+            else:
+                why=autonomy.stop_decision(read(),env)
+                if why:print(json.dumps({'decision':'block','reason':why}))
 except Exception as exc:
     print('ForgeLoop telemetry: '+type(exc).__name__,file=sys.stderr)

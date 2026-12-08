@@ -19,6 +19,7 @@ All commands from repository root; `P=python .forgeloop/scripts/project.py`, `Q=
 | commit | Q commit ID[,ID] "type: meaningful message" |
 | maintenance | python .forgeloop/scripts/maintenance.py; Q clean-logs [--apply]; Q cleanup-backups |
 | cleaner | python .forgeloop/scripts/clean-stray.py [--delete] |
+| autonomy | python .forgeloop/scripts/autonomy.py request / grant NAME... [--all] / revoke NAME / status; then configure.py --mode autonomous --apply |
 | config | python .forgeloop/scripts/configure.py --mode standard --total 8 --haiku 4 --sonnet 3 --opus 1 --apply |
 
 Use templates under `.forgeloop/templates`. State updates are atomic. `ready` is not a reservation: claim handles races. Preserve lease privately. Inspect exact status before changes. A task may be done but not committed; do not release its backups until verified commit. Never manually remove stale locks until PID verified stopped. Tests run executable argv without shell; select trusted local commands only. Log output may contain secrets; redact at source and never upload logs.

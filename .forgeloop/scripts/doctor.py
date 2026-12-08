@@ -83,8 +83,23 @@ def check_settings():
         add('error', 'claude-settings', 'Invalid JSON: ' + str(exc), rel(f))
         return
     allow = st.get('permissions', {}).get('allow', [])
+    env = load(ENV)
+    auto = env.get('mode') == 'autonomous'
+    if auto:
+        sys.path.insert(0, str(ROOT / '.forgeloop/core'))
+        import autonomy
+        miss = [n for n in autonomy.REQUIRED if n not in autonomy.granted(env)]
+        if miss:
+            add('error', 'autonomy', 'Autonomous mode without the owner grants: ' + ', '.join(miss), 'autonomy.py request')
+        if st.get('permissions', {}).get('ask'):
+            add('warn', 'autonomy', 'Autonomous mode has ask rules: a prompt would stop the run; rerun configure.py --mode autonomous --apply', rel(f))
+        if st.get('env', {}).get('FORGELOOP_MODE') != 'autonomous':
+            add('warn', 'autonomy', 'settings env lacks FORGELOOP_MODE=autonomous; rerun configure.py --apply', rel(f))
+        for d in ('Bash(git push --force*)', 'Bash(git reset --hard*)', 'Read(**/.env)'):
+            if d not in st.get('permissions', {}).get('deny', []):
+                add('error', 'autonomy', f'Autonomous mode must deny {d}', rel(f))
     for broad in ('Bash(*)', 'Bash', 'Edit(./**)', 'Write(./**)', 'Edit', 'Write'):
-        if broad in allow:
+        if broad in allow and not auto:
             add('warn', 'permissions', f'Broad allow rule "{broad}" removes every prompt; use dev mode explicitly instead', rel(f))
     if st.get('permissions', {}).get('defaultMode') == 'bypassPermissions':
         add('warn', 'permissions', 'defaultMode bypassPermissions is committed; keep bypass opt-in per session', rel(f))

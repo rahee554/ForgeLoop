@@ -1,10 +1,34 @@
 ---
 name: project-onboard
-description: "Initialize a new or existing project with a scoped plan, user questions, and detected technology."
+description: "Onboard a new or existing project without stopping: infer scope, tailor agents, request owner grants once, plan, then run."
 ---
 
-Run `python .forgeloop/scripts/project.py status` and `scan`. Read manifests, relevant existing instructions, Git status and CI. Ask only unanswered questions, grouped in one short message: 1) new or existing product and goal; 2) deliverables, exclusions, target users/platforms; 3) stack preference or permission to infer; 4) required integrations, persistence, performance, security and deployment; 5) compatibility/migration and user data; 6) acceptance and testing constraints; 7) maximum concurrent agents, model quotas/budget and acceptable autonomy; 8) standard vs isolated dev, Git task/batch/manual, external skill policy and automatic stray cleanup. Infer what is clear; record assumptions, ask only blocking questions. Write profile from template and import with project.py onboard; write user-facing docs/overview.md, architecture.md, testing.md, setup.md as scoped tasks. Plan a full known-scope DAG including tests, security, integration and release-readiness. Each task has why, acceptance, explicit files, model, risk and priority. Use `project.py import` atomically; do not code before plan validation. Generate stack-specific skills only when recurring specialized knowledge is missing. Run project-run when scope is authorized.
+Work through every step without waiting. Infer from code, manifests, README, CI and existing instructions. Record each assumption with `project.py decision "..."` instead of asking. In autonomous mode, ask nothing (see `.forgeloop/docs/protocols/autonomy.md`).
 
-Run `/environment-setup` before coding, capture the toolchain/environment report, create dependency provisioning and verification tasks if unresolved. For compiled projects apply `/build-optimization`; for browser UI generate `/fast-browser-testing` specs. Ask about target OS/VM, permitted installs and whether real external services or mocks are authorized only when unresolved.
-
-For an existing repository, explicitly ask whether to retain/merge existing Claude setup, modernize it, or audit only. Run `/project-migrate` before planning if prior configuration exists; inventory stale/redundant docs and agents and propose changes, never remove without approval. Preserve existing source code, task history, user preferences, and meaningful documentation. Build a fresh plan from actual code, tests, and current goals; do not assume old docs reflect current implementation.
+1. **Inspect.**
+   - Run `python .forgeloop/scripts/answer.py summary` and `project.py scan`.
+   - Read the manifests, git status and CI.
+   - If a previous AI setup exists (instructions, agents, plans, hooks), run `/project-migrate` first. Archive what is redundant and keep source, history and meaningful docs.
+2. **Profile.**
+   - Fill `.forgeloop/templates/profile.json`: name, scope, stack, deliverables, exclusions, platforms and owner boundaries.
+   - Import it with `project.py onboard profile.json`.
+3. **Agents.**
+   - The installer copied only the agents and skills that match the project (`.forgeloop/templates/catalog.json`).
+   - Remove copied agents the scope does not use.
+   - Write project-specific agents in `.claude/agents/<name>.md` for recurring domain work no copied agent covers, for example a protocol, a framework, a VM or a licensing area. Use the same frontmatter (`name`, `description`, `tools`, `model`), one clear job, and links to the docs it needs.
+   - Reviewers get no Write or Edit. Keep descriptions distinct.
+   - Write stack skills only for recurring knowledge that is missing.
+4. **Environment.**
+   - Run `/environment-setup`.
+   - For compiled code, run `/build-optimization`. For a browser UI, run `/fast-browser-testing`.
+   - Unresolved tools become provisioning tasks.
+5. **Grants.**
+   - Run `python .forgeloop/scripts/autonomy.py request`.
+   - If the owner has already approved, run `autonomy.py grant ...` with exactly what they approved, then `configure.py --mode autonomous --apply`.
+   - Otherwise keep the request file as the single message to the owner and continue planning.
+6. **Plan.**
+   - Import the full known-scope DAG with `project.py import`: implementation, tests, security, integration, docs and release readiness.
+   - Each task has why, acceptance, explicit files, model, risk and priority. No duplicates.
+   - `project.py validate` must report `valid: true` before any code.
+7. **Check.** `python .forgeloop/scripts/doctor.py` must show no errors.
+8. **Run.** Continue straight into `project-run`.
