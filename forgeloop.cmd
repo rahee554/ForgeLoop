@@ -1,10 +1,11 @@
 @echo off
+rem ForgeLoop dev shim: runs the engine from src/ (python -m forgeloop). Usage: forgeloop.cmd setup ^| install DIR --apply ^| ...
 setlocal
-cd /d "%~dp0"
+set "PYTHONPATH=%~dp0src;%PYTHONPATH%"
 where python >nul 2>nul
 if errorlevel 1 (
-  py -3 "%~dp0.forgeloop\scripts\main.py" %*
+  py -3 -m forgeloop %*
 ) else (
-  python "%~dp0.forgeloop\scripts\main.py" %*
+  python -m forgeloop %*
 )
 exit /b %errorlevel%
