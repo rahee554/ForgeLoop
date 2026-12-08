@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0
+
+- Works with any agent: `AGENTS.md` shared contract (Codex, Cursor, Copilot, Gemini and others). `agents.py` reports non-Claude sessions to the dashboard.
+- Never stop halfway: `block` requires a kind; dependency blocks need an existing fix task. New execution, plan, hygiene and runtimes protocols.
+- Short instructions: `AGENTS.md` and `.claude/CLAUDE.md` are link indexes; agents load one protocol at a time.
+- Plan health: stale work, review backlog (enforced on claim), critical path, bottlenecks and duplicates via `answer.py health|search|critical`.
+- Duplicate-task guard on import. Task timestamps for timelines. Events archived to keep the plan small. No-op transactions no longer rewrite the plan.
+- `doctor` checks instruction size and drift, portability, permissions, hooks, agent tool hygiene and root clutter.
+- Bash hygiene guard hook; session-start brief with health and next tasks; scratch area with expiry; commit size warning.
+- Multi-project registry (`~/.forgeloop/projects.json`, `forgeloop.cmd projects`).
+- New dashboard (light/dark, kanban board, Gantt timeline, dependency graph, live agents per runtime) and new logo.
+- Stack-specific agents moved to `.forgeloop/library/agents` for on-demand install.
+
 ## 0.2.0
 
 - Moved ForgeLoop internals to `.forgeloop/`; retained minimal native Claude integration in `.claude/`.

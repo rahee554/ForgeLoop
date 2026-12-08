@@ -21,7 +21,7 @@ def main():
         return run(sys.argv[1],sys.argv[2:])
     menu=['dashboard','claude','start','setup','configure','status','doctor','clean','migrate']
     while True:
-        print('\nForgeLoop v0.2.0\n'+ '\n'.join(f'{i+1}. {v}' for i,v in enumerate(menu))+'\n0. Exit')
+        print('\nForgeLoop v'+(ROOT/'.forgeloop/VERSION').read_text().strip()+'\n'+ '\n'.join(f'{i+1}. {v}' for i,v in enumerate(menu))+'\n0. Exit')
         try:choice=int(input('Select: '))
         except (ValueError,EOFError):return 0
         if choice==0:return 0
