@@ -23,6 +23,15 @@ def atomic(p, data):
 def require(ok,msg):
     if not ok: raise ValueError(msg)
 
+class Refusal(ValueError):
+    """A refused command that names what to do instead, so an agent can unblock itself without asking."""
+    def __init__(self,msg,next_action):super().__init__(msg);self.next_action=next_action
+def refuse(ok,msg,do,tasks):
+    if not ok: raise Refusal(msg,{'do':do,'tasks':list(tasks)})
+def review_queue(s):
+    """Review task IDs, oldest submission first."""
+    return [t['id'] for t in sorted((t for t in s['tasks'].values() if t['status']=='review'),key=lambda t:(t.get('submitted_at') or t.get('updated') or '',t['id']))]
+
 def initial(): return {'version':1,'revision':0,'project':{'name':'Unconfigured project','scope':'','stack':[],'onboarded':False},'tasks':{},'events':[],'decisions':[],'questions':{},'tests':{},'commits':[],'backups':{},'findings':{}}
 def read():
     s=load(STATE) if STATE.exists() else initial()
@@ -107,6 +116,42 @@ def stats(s):
     ts=list(s['tasks'].values()); counts={k:sum(t['status']==k for t in ts) for k in STATUSES}
     return {'project':s['project'],'revision':s['revision'],'counts':counts,'ready':sum(ready(s,t) for t in ts),'waiting':sum(t['status']=='planned' and not ready(s,t) for t in ts),'active_models':{m:sum(t['model']==m for t in active(s)) for m in MODELS},'limits':load(ENV)['limits']}
 def brief(s,t):return {k:t[k] for k in ('id','title','phase','model','risk','status','deps','files','acceptance','why','owner','blockers','priority')}
+
+SELF_FIXABLE=('dependency','capacity')
+def next_work(s,policy=None,limit=10,now_ts=None):
+    """One prioritized queue of work an agent can start without the owner, each item with a reason, plus a parallel batch size within the quotas."""
+    from insights import DEFAULTS,critical_path,_age_hours
+    policy=policy if policy is not None else load(ENV);hc={**DEFAULTS,**(policy.get('health') or {})};lim=policy['limits']
+    now_ts=now_ts or time.time();ts=s['tasks'];run=active(s);rq=review_queue(s);cap=hc['max_review_backlog']
+    over=hc.get('enforce_review_limit',True) and len(rq)>cap;urgent_h=hc.get('review_first_hours',24);items=[]
+    def item(t,do,reason):items.append({'id':t['id'],'title':t['title'],'do':do,'model':t['model'],'priority':t.get('priority',50),'reason':reason})
+    late=[]
+    for i in rq:
+        age=_age_hours(ts[i],'submitted_at',now_ts)
+        if over:item(ts[i],'review',f'Review backlog {len(rq)} over limit {cap}: drain reviews before claiming')
+        elif age is not None and age>urgent_h:item(ts[i],'review',f'In review {age}h (over {urgent_h}h)')
+        else:late.append(i)
+    for t in run:
+        age=_age_hours(t,'started_at',now_ts)
+        if age is not None and age>hc['stale_running_hours']:item(t,'recover',f'Running {age}h with no finish (over {hc["stale_running_hours"]}h): recover and re-claim')
+    for t in sorted(ts.values(),key=lambda z:(-z.get('priority',50),z['id'])):
+        open_b=[b for b in t['blockers'] if not b.get('resolved')]
+        if t['status']=='blocked' and open_b and all(b.get('kind','dependency') in SELF_FIXABLE for b in open_b) and all(ts[d]['status']=='done' for d in t['deps']):
+            item(t,'unblock','Blocker is resolvable now: '+'; '.join(b['kind'] if 'kind' in b else 'dependency' for b in open_b)+' cleared')
+    crit=set(critical_path(ts))
+    for t in sorted((t for t in ts.values() if ready(s,t)),key=lambda z:(z['id'] not in crit,-z.get('priority',50),z['id'])):
+        item(t,'claim',('Critical path, ' if t['id'] in crit else '')+f"ready, priority {t.get('priority',50)}"+(' (after the review drain)' if over else ''))
+    for i in late:item(ts[i],'review','Awaiting review')
+    # Batch: fill free agent slots; claims also respect per-model quotas and file ownership.
+    free=max(0,lim['total']-len(run));models={m:sum(t['model']==m for t in run) for m in MODELS};files=[t['files'] for t in run];batch=0
+    for x in items:
+        if batch>=free:break
+        if x['do']=='claim':
+            t=ts[x['id']]
+            if over or models[t['model']]>=lim['models'].get(t['model'],0) or any(conflict(t['files'],f) for f in files):continue
+            models[t['model']]+=1;files.append(t['files'])
+        x['batch']=True;batch+=1
+    return {'batch':batch,'free_slots':free,'running':len(run),'review_backlog':len(rq),'review_limit':cap,'over_review_limit':bool(over),'items':items[:limit]}
 def scan():
     skip={'.git','.claude','.project','node_modules','vendor','target','dist','build','.venv','venv','__pycache__','.idea','.next','coverage'}
     signals={'Cargo.toml':'Rust','go.mod':'Go','composer.json':'PHP','artisan':'Laravel','package.json':'JavaScript/TypeScript','pyproject.toml':'Python','requirements.txt':'Python','pom.xml':'Java','build.gradle':'JVM','Dockerfile':'Docker','CMakeLists.txt':'C/C++','Gemfile':'Ruby','mix.exs':'Elixir','pubspec.yaml':'Flutter'}
@@ -131,7 +176,7 @@ def main():
         a=sub.add_parser(n)
         for x in args:a.add_argument(x)
         return a
-    cmd('priority','id','value');cmd('status');cmd('ready');cmd('scan');cmd('validate');cmd('list');cmd('show','id');cmd('onboard','file');cmd('import','file');mi=cmd('migrate-import','file');mi.add_argument('--approved',action='store_true');q=cmd('ask','question');q.add_argument('--option',action='append',help='repeat for each option');q.add_argument('--recommend',type=int,help='index of the recommended option');q.add_argument('--task',help='comma-separated task IDs waiting on it');q.add_argument('--context',help='why it matters, trade-offs');q.add_argument('--by',default='agent')
+    cmd('priority','id','value');cmd('status');cmd('ready');cmd('scan');cmd('validate');ls=cmd('list');ls.add_argument('--status',help='comma-separated statuses');ls.add_argument('--limit',type=int);ls.add_argument('--brief',action='store_true');ls.add_argument('--owner');cmd('show','id');cmd('onboard','file');cmd('import','file');mi=cmd('migrate-import','file');mi.add_argument('--approved',action='store_true');q=cmd('ask','question');q.add_argument('--option',action='append',help='repeat for each option');q.add_argument('--recommend',type=int,help='index of the recommended option');q.add_argument('--task',help='comma-separated task IDs waiting on it');q.add_argument('--context',help='why it matters, trade-offs');q.add_argument('--by',default='agent')
     an=cmd('answer','id');an.add_argument('--choice',type=int);an.add_argument('--text');an.add_argument('--by',default='owner');cmd('withdraw','id','reason')
     dc=cmd('decision','text');dc.add_argument('--task',help='comma-separated task IDs it answers');dc.add_argument('--by',default='agent',help='owner or agent');dc.add_argument('--topic');cmd('claim','id','owner');cmd('release','id','lease','reason');cmd('submit','id','lease','evidence');cmd('review','id','reviewer','verdict','evidence');cmd('complete','id');b=cmd('block','id','lease','reason');b.add_argument('--kind',choices=BLOCK_KINDS,default='dependency');b.add_argument('--fix',help='existing task that resolves a dependency block');cmd('unblock','id','reason');cmd('recover','id','reason');cmd('attach-dep','id','dependency');cmd('reopen','id','reason');cmd('cancel','id','reason');cmd('rephase','id','phase');cmd('assign','id','model');cmd('split','id','file');cmd('merge','keep','drop');cmd('priorities','file')
     a=p.parse_args(); c=a.cmd
@@ -140,7 +185,12 @@ def main():
         s=read();validate(s)
         if c=='status':result=stats(s)
         elif c=='ready':result=[brief(s,t) for t in sorted(s['tasks'].values(),key=lambda z:(-z.get('priority',50),z['id'])) if ready(s,t) and capacity(s,t['model']) and not any(conflict(t['files'],r['files']) for r in active(s))]
-        elif c=='list':result=[brief(s,t) for t in s['tasks'].values()]
+        elif c=='list':
+            sts=[x.strip() for x in (a.status or '').split(',') if x.strip()];require(all(x in STATUSES for x in sts),'--status must be one of '+', '.join(STATUSES))
+            xs=[t for t in s['tasks'].values() if (not sts or t['status'] in sts) and (not a.owner or t.get('owner')==a.owner)]
+            if sts==['review']:order=review_queue(s);xs.sort(key=lambda t:order.index(t['id']))
+            xs=xs[:a.limit] if a.limit else xs
+            result=[{k:t.get(k) for k in ('id','title','status','priority','model','owner')} for t in xs] if a.brief else [brief(s,t) for t in xs]
         elif c=='show':result=s['tasks'][a.id]
         else:result={'valid':True,'revision':s['revision']}
     else:
@@ -254,7 +304,12 @@ def main():
                 if c=='priority':
                     priority=int(a.value);require(0<=priority<=100,'Priority must be 0..100');t['priority']=priority
                 elif c=='claim':
-                    require(ready(s,t),'Task not ready');backlog=sum(z['status']=='review' for z in ts.values());hc=load(ENV).get('health',{});require(not hc.get('enforce_review_limit',True) or backlog<=hc.get('max_review_backlog',10),f'Review backlog {backlog} exceeds limit; review or reopen tasks before claiming new work');require(capacity(s,t['model']),'Model/total quota exhausted');require(not any(conflict(t['files'],r['files']) for r in active(s)),'File ownership conflict')
+                    open_deps=[d for d in t['deps'] if ts[d]['status']!='done']
+                    refuse(status!='planned' or not open_deps,'Task not ready: unfinished dependencies','work-dependencies',open_deps)
+                    require(ready(s,t),'Task not ready');rq=review_queue(s);backlog=len(rq);hc=load(ENV).get('health',{});cap=hc.get('max_review_backlog',10)
+                    refuse(not hc.get('enforce_review_limit',True) or backlog<=cap,f'Review backlog {backlog} exceeds limit {cap}; review or reopen tasks before claiming new work','review',rq)
+                    refuse(capacity(s,t['model']),'Model/total quota exhausted','wait/finish',[r['id'] for r in active(s)])
+                    clash=[r['id'] for r in active(s) if conflict(t['files'],r['files'])];refuse(not clash,'File ownership conflict','wait/finish',clash)
                     t.update(status='running',owner=a.owner,lease=secrets.token_hex(16),started_at=now());result['lease']=t['lease']
                 elif c in ('release','submit','block'):
                     require(status=='running' and secrets.compare_digest(t['lease'],a.lease),'Invalid running lease')
@@ -291,4 +346,7 @@ def main():
     print(json.dumps(result,ensure_ascii=False,indent=2))
 if __name__=='__main__':
     try:main()
+    except Refusal as e:
+        out=json.dumps({'ok':False,'error':str(e),'next_action':e.next_action},ensure_ascii=False)
+        print(out);print('ERROR: '+str(e)+chr(10)+out,file=sys.stderr);sys.exit(1)
     except (ValueError,KeyError,OSError,TypeError) as e:print('ERROR: '+str(e),file=sys.stderr);sys.exit(1)

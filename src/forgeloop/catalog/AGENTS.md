@@ -31,3 +31,5 @@ ForgeLoop is the project's management harness, not the application. Keep this fi
 ## Skills and roles
 - **Skills** are procedures in `.claude/skills/<name>/SKILL.md`. When a skill is named (for example `project-onboard`), open that one file and follow it.
 - **Roles** are briefs in `.claude/agents/<name>.md`. The `model` field is a tier: haiku = cheap, sonnet = standard, opus = strongest.
+
+Setup: `.forgeloop/docs/protocols/install.md`; features and MCP tools: `docs/FEATURES.md`, `docs/MCP.md` in the ForgeLoop repo.

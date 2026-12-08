@@ -180,6 +180,12 @@ def review_backlog(a):
     return analysis.review_backlog(read(), load(ENV))
 
 
+@tool('next_work', 'Prioritized queue to start without asking the owner: reviews (first when over the cap), stale recovery, self-fixable blockers, ready tasks; each with a reason, plus a parallel batch size.', {'limit': I('Max items')})
+def next_work_tool(a):
+    from task_manager import next_work
+    return next_work(read(), limit=int(a.get('limit', 10)))
+
+
 # ---- Fix -------------------------------------------------------------------------------------------------------
 
 @tool('triage_findings', 'List open findings; or triage (confirm/dismiss, optionally with a fix task) or verify one.',

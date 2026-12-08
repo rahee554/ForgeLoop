@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.5
+
+- **Self-unblocking work:** a refused claim returns `next_action` (review cap: the review tasks, oldest first; quota/file conflict: the running tasks; deps: the dependency tasks). `fl.py answer next` / MCP `next_work` give one prioritized queue (reviews, stale recovery, self-fixable blockers, ready tasks by critical path) with reasons and a parallel batch size within quotas.
+- **Autonomy rules:** in autonomous mode agents never ask about plan matters. Over the review cap they run one reviewer per review task, which reruns the tests and then completes or reopens it. "Launch N" fills N agents from the queue. Owners are asked only about protected actions, and work continues meanwhile.
+- **`project.py list --status --limit --brief --owner`.**
+- **Docs:** `docs/FEATURES.md` (every feature: agent command, MCP tool, dashboard page, data location) and `docs/MCP.md` (registration, verification, tool table, troubleshooting). The repo registers its own MCP server in `.mcp.json`.
+
 ## 0.6.4
 
 - **Task-based agent names:** sub-agents are named `<TASK-ID> <3-5 word title>`, never "Work ForgeLoop task". The worker-<model>-<effort> agents are replaced by role names: implementer-quick and implementer (Sonnet) and implementer-deep (Opus). `update` deletes unedited old workers and archives edited ones. The dashboard shows `<ID> <title>` for generic labels.

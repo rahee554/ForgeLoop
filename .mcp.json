@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "forgeloop": {
+      "command": "python",
+      "args": ["src/forgeloop/__main__.py", "mcp"]
+    }
+  }
+}

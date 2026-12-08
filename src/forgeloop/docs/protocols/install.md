@@ -63,3 +63,7 @@ A 0.6 project whose pinned engine is gone uses the newest installed engine of th
 | plan commands fail with `Dependency cycle` or `Invalid status` | bad input | read the message; fix the input; never edit `plan.json` |
 
 Still stuck: `FL doctor` prints the exact fix for every problem it knows; `FL version` shows engine, path and pin.
+
+## E. Related guides
+
+[FEATURES.md](FEATURES.md) explains every feature per project; [MCP.md](MCP.md) covers MCP registration, verification, all tools and troubleshooting.

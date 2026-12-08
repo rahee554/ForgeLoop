@@ -155,6 +155,15 @@ your-project/
 
 The engine (CLI, dashboard, hub, runner) lives once per machine in `~/.forgeloop/engines/<version>/`. That's all. Your code, README and CI stay yours. Read the [structure](docs/STRUCTURE.md) and [configuration](docs/CONFIGURATION.md) docs for details.
 
+## Docs
+
+| Doc | Covers |
+|---|---|
+| [INSTALL](docs/INSTALL.md) | global setup, adding a project, migrating, troubleshooting |
+| [FEATURES](docs/FEATURES.md) | every feature: agent command, MCP tool, dashboard page, data location |
+| [MCP](docs/MCP.md) | registering the MCP server, verifying it, all 32 tools |
+
+
 ## Honest limits
 
 - **ForgeLoop coordinates; your agent executes.** Native sub-agents, concurrency and hooks depend on your agent's CLI version.

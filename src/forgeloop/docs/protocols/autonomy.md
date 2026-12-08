@@ -24,4 +24,8 @@ Revoke with `fl.py autonomy revoke NAME`; leave with `fl.py configure --mode sta
 1. **Never ask the owner a question.** Choose the option that best matches scope and existing code. Record it with `fl.py project decision "..."` and continue.
 2. **A refused action or owner-only need:** record a question with options and a recommendation (`fl.py project ask`), and block the task with `--kind owner-decision` (or `credentials` or `external`). Then take the next ready task. See [execution.md](execution.md) step 4.
 3. **Missing work** becomes a task you add, delegate or do, then you resume (see [execution.md](execution.md)).
-4. **Stop only when** every task is done, cancelled or blocked on the owner. End with one report: what was done, what was tested, and what needs the owner.
+4. **Never ask about the plan itself:** review drain, triage, reopen, ordering, batch size. Decide and act. `fl.py answer next` gives the queue and the batch size.
+5. **A refused claim returns `next_action`.** Do it, then claim again. For `review` (backlog over the cap), launch one reviewer agent per listed task, in parallel. Each reviewer runs the tests itself, then completes the task or reopens it with a finding.
+6. **"Continue" or "launch N"** from the owner means: fill up to N parallel agents from `answer next`.
+7. **Ask the owner only for protected decisions** (push, release, secrets, prod, money, deleting real data), with `fl.py project ask`. Keep working on everything else meanwhile.
+8. **Stop only when** every task is done, cancelled or blocked on the owner. End with one report: what was done, what was tested, and what needs the owner.

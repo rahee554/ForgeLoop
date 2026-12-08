@@ -5,7 +5,9 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"core"))
 from agent_manager import snapshot
 from project import read,stats,ready,load,ENV,brief,scan,capacity,conflict,active
 p=argparse.ArgumentParser();p.add_argument('query',choices=['next','task','blockers','testing','policy','tree','summary','findings','fixers','runs','changelog','agents','sessions','health','search','critical']);p.add_argument('id',nargs='?',help='task ID, or text for search');p.add_argument('--limit',type=int,default=10);a=p.parse_args();s=read();limit=max(1,min(a.limit,100));ts=s['tasks']
-if a.query=='next':out=[brief(s,t) for t in sorted(ts.values(),key=lambda z:(-z['priority'],z['id'])) if ready(s,t) and capacity(s,t['model']) and not any(conflict(t['files'],r['files']) for r in active(s))][:limit]
+if a.query=='next':
+    from task_manager import next_work
+    out=next_work(s,limit=limit)
 elif a.query=='task':
     t=ts[a.id];out={'task':{k:v for k,v in t.items() if k!='lease'},'dependencies':[{k:ts[d][k] for k in ('id','title','status')} for d in t['deps']],'dependents':[x['id'] for x in ts.values() if a.id in x['deps']],'tests':[{k:v for k,v in x.items() if k!='runs'}|{'last':x['runs'][-1] if x['runs'] else None} for x in s['tests'].values() if a.id in x['tasks']]}
 elif a.query=='blockers':out=[brief(s,t) for t in ts.values() if t['status']=='blocked'][:limit]
