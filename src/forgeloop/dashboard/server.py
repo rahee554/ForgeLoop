@@ -33,7 +33,7 @@ def roster():
     agents=[]
     for f in sorted((ROOT/'.claude/agents').glob('*.md')):
         m=frontmatter(f);name=m.get('name',f.stem)
-        group='critic' if name.startswith('critic-') else 'worker' if name.startswith('worker-') else 'specialist'
+        group='critic' if name.startswith('critic-') else 'worker' if name.startswith('implementer') else 'specialist'
         agents.append({'name':name,'description':m.get('description',''),'model':m.get('model','inherit'),'effort':m.get('effort',''),'group':group})
     skills=[]
     for f in sorted((ROOT/'.claude/skills').glob('*/SKILL.md')):

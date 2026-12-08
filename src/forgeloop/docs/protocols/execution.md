@@ -26,6 +26,9 @@ When a task depends on work that does not exist yet, that missing work is **your
      ```
      Give 2 to 4 concrete options, mark the best one with `--recommend`, and put the trade-offs in `--context`. The dashboard always adds "Other" so the owner can write their own answer. Then continue with other work. The owner answers on the dashboard's **Owner decisions** page. The answer is stored as an owner decision, linked to the question and tasks, and the tasks are unblocked automatically. Never ask in chat.
 
+## Name every sub-agent after its task
+The Agent `description` is `<TASK-ID> <3-5 word task title>`, for example `SNX-BE-022 Add invoice export`. Never "Work ForgeLoop task". Pick the specialist agent that fits the task (backend-engineer, test-engineer, ...); otherwise use `implementer-quick`, `implementer` or `implementer-deep` by difficulty. Model and effort come from the agent file, never from its name.
+
 ## When "not launched" is acceptable
 A task may stay unlaunched only with a concrete, recorded reason that no agent can resolve:
 - an irreversible owner decision;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4
+
+- **Task-based agent names:** sub-agents are named `<TASK-ID> <3-5 word title>`, never "Work ForgeLoop task". The worker-<model>-<effort> agents are replaced by role names: implementer-quick and implementer (Sonnet) and implementer-deep (Opus). `update` deletes unedited old workers and archives edited ones. The dashboard shows `<ID> <title>` for generic labels.
+
 ## 0.6.3
 
 - **Setup guide:** `docs/INSTALL.md` (also shipped to projects as `.forgeloop/docs/protocols/install.md`): global setup on Windows, Linux and macOS, adding a project, migrating, and a symptom-to-fix troubleshooting table, with the expected output of every command.

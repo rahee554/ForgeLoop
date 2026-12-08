@@ -1,5 +1,5 @@
 """Durable, metadata-only Claude lifecycle registry; no prompt or credential storage."""
-import os, sqlite3, datetime, time
+import os, re, json, sqlite3, datetime, time
 from pathlib import Path
 from forgeloop.paths import P as BASE
 DB=BASE/'runtime/state.db'
@@ -49,6 +49,17 @@ def stamp():
     except Exception:
         return None
 
+GENERIC=re.compile(r'^(work|working|run|do|implement|execute)?\s*(on\s+)?(a\s+)?(forgeloop\s+)?(task|agent|worker|subtask)?\s*[:|-]?\s*$',re.I)
+def plan_titles():
+    try:return {k:str(v.get('title') or '') for k,v in json.loads((BASE/'project/plan.json').read_text(encoding='utf-8')).get('tasks',{}).items()}
+    except (OSError,ValueError,AttributeError):return {}
+def display_label(label,titles,typ=''):
+    """'<TASK-ID> <short title>' for generic spawn labels ('Work ForgeLoop task X'), looked up from the plan; real names are kept."""
+    raw=(label or '').strip()
+    if raw and not GENERIC.match(raw) and not re.match(r'work forgeloop task',raw,re.I):return raw
+    ids=sorted((k for k in titles if re.search(r'(?<![\w.-])'+re.escape(k)+r'(?![\w.-])',raw)),key=len,reverse=True)
+    return (ids[0]+' '+' '.join(titles[ids[0]].split()[:5])).strip() if ids else (raw if raw and not GENERIC.match(raw) else typ)
+
 def snapshot(limit=200):
     t=time.time()
     with connect() as c:
@@ -56,7 +67,9 @@ def snapshot(limit=200):
         agents=[dict(x) for x in c.execute("SELECT * FROM agents ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END,updated DESC LIMIT ?",(limit,))]
         events=[dict(x) for x in c.execute('SELECT * FROM events ORDER BY seq DESC LIMIT 100')]
         counts={x['status']:x['n'] for x in c.execute('SELECT status,COUNT(*) n FROM agents GROUP BY status')}
+    titles=plan_titles()
     for x in agents:
+        x['label']=display_label(x.get('label'),titles,x.get('type') or '')
         x['configured_model']=None
         if x['type'] and all(ch.isalnum() or ch in '-_' for ch in x['type']):
             definition=BASE.parent/'.claude/agents'/(x['type']+'.md')

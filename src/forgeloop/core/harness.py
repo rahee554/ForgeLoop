@@ -12,6 +12,10 @@ PROJECT_OWNED = {'.forgeloop/config/environment.json', '.claude/settings.json', 
 # Engine code a 0.5 project carried inside .forgeloop/; 0.6 projects keep only data there.
 LEGACY_DIRS = ('core', 'scripts', 'dashboard', 'integrations', 'templates', 'tests', 'library')
 LEGACY_FILES = ('manifest.json', 'README.md', 'CHANGELOG.md')
+# Agents renamed in 0.6.4 (role names; the model lives in the frontmatter): old name -> new name.
+RENAMED_AGENTS = {'worker-haiku-low': 'implementer-quick', 'worker-haiku-medium': 'implementer-quick', 'worker-sonnet-low': 'implementer-quick',
+                  'worker-haiku-high': 'implementer', 'worker-sonnet-medium': 'implementer',
+                  'worker-sonnet-high': 'implementer-deep', 'worker-opus-low': 'implementer-deep', 'worker-opus-medium': 'implementer-deep'}
 
 
 def sha(p):

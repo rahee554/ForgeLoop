@@ -115,6 +115,27 @@ def retire_legacy(base, dry):
     return {'removed': removed, 'archived': archived, 'archive': str(arch.relative_to(ROOT)) if archived and not dry else None}
 
 
+def rename_agents(base, dry):
+    """Retire agents the engine renamed (harness.RENAMED_AGENTS): unedited files are removed, edited ones archived."""
+    removed, archived = [], []
+    old_hashes = set((harness.load_json(ENGINE / 'templates/legacy-v0.1.0-hashes.json') or {}).values())
+    ts = time.strftime('%Y%m%d-%H%M%S'); arch = P / 'archive' / ('renamed-agents-' + ts)
+    for old, new in harness.RENAMED_AGENTS.items():
+        rel = '.claude/agents/' + old + '.md'; f = ROOT / rel
+        if not f.is_file():
+            continue
+        h = harness.sha(f)
+        clean = base.get(rel) == h or h in old_hashes
+        (removed if clean else archived).append({'old': rel, 'new': '.claude/agents/' + new + '.md'})
+        if dry:
+            continue
+        if clean:
+            f.unlink()
+        else:
+            arch.mkdir(parents=True, exist_ok=True); shutil.move(str(f), str(arch / f.name))
+    return {'removed': removed, 'archived': archived, 'archive': str(arch.relative_to(ROOT)) if archived and not dry else None}
+
+
 def pick_engine(to, src):
     if src:
         e = engine_at(src)
@@ -185,11 +206,12 @@ def apply(to, src, dry, mode):
             rel = f.relative_to(ROOT).as_posix()
             if rel not in items and rewrite_paths(f): rewritten.append(rel)
     retired = retire_legacy(base, dry) if legacy else None
+    renamed = rename_agents(base, dry) if not source_repo else None
     gone = {r for r in base if retired and any(r == x or r.startswith(x + '/') for x in retired['removed'] + retired['archived'])}
-    removed_upstream = [r for r in base if r not in items and r not in gone and r not in harness.PROJECT_OWNED and (ROOT / r).is_file()]
+    removed_upstream = [r for r in base if r not in items and r not in gone and r not in harness.PROJECT_OWNED and (ROOT / r).is_file() and not (renamed and not dry and r.startswith('.claude/agents/') and Path(r).stem in harness.RENAMED_AGENTS)]
     out = {'dry_run': dry, 'from': before, 'to': VERSION, 'mode': 'global-migration' if legacy else 'update', 'updated': updated, 'added': added,
            'kept_edited': kept, 'staged_for_review': str(STAGE.relative_to(ROOT)) if (kept or staged_agents) else None,
-           'agents_md_merge': staged_agents, 'paths_rewritten': rewritten, 'legacy_engine': retired,
+           'agents_md_merge': staged_agents, 'paths_rewritten': rewritten, 'legacy_engine': retired, 'renamed_agents': renamed,
            'removed_upstream_left_in_place': removed_upstream, 'unchanged': len(same)}
     if not dry:
         (P / 'VERSION').write_text(VERSION + '\n', encoding='utf-8')

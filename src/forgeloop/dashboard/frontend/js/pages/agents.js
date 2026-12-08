@@ -9,10 +9,22 @@ import { agentHierarchy } from '../components/agent-tree.js';
 
 const STATUS_TEXT = { running: 'Running', unconfirmed: 'No recent signal', stopped: 'Finished' };
 
-function agentCard(a) {
+const GENERIC = /^(work|working|run|do|implement|execute)?\s*(on\s+)?(a\s+)?(forgeloop\s+)?(task|agent|worker|subtask)?\s*[:|-]?\s*$/i;
+const shortTitle = (t) => String(t || '').split(/\s+/).slice(0, 5).join(' ');
+
+/** Name an agent after its task: "<ID> <title>". Generic or "Work ForgeLoop task ..." labels are rebuilt from the plan. */
+export function agentLabel(a, tasks = []) {
+  const raw = (a.label || '').trim();
+  const id = tasks.map((t) => t.id).filter((k) => raw.includes(k)).sort((x, y) => y.length - x.length)[0];
+  const generic = !raw || GENERIC.test(raw) || /^Work ForgeLoop task/i.test(raw);
+  if (id && generic) return `${id} ${shortTitle(tasks.find((t) => t.id === id)?.title)}`.trim();
+  return generic ? a.type || 'agent' : raw;
+}
+
+function agentCard(a, tasks) {
   return h('li', { class: `agent-card is-${a.display_status}` },
     h('div', { class: 'row gap-s' }, h('span', { class: `live-dot ${a.display_status}`, 'aria-hidden': 'true' }),
-      h('strong', { class: 'agent-type' }, a.type || 'agent'), h('span', { class: 'spacer' }), modelChip(a.configured_model)),
+      h('strong', { class: 'agent-type', title: a.type || 'agent' }, agentLabel(a, tasks)), h('span', { class: 'spacer' }), modelChip(a.configured_model)),
     h('div', { class: 'agent-meta' },
       h('span', {}, STATUS_TEXT[a.display_status] || a.display_status),
       h('span', {}, duration(a.elapsed_seconds)),
@@ -56,14 +68,15 @@ function sessions(s, d) {
       return h('div', { class: 'session' },
         h('div', { class: 'session-head' }, h('span', { class: 'mono', title: x.id }, shortId(x.id.replace(/^[^:]+:/, ''), 14)),
           h('span', { class: 'muted small' }, `started ${ago(x.started)} · last signal ${ago(x.updated)}`)),
-        mine.length ? h('ul', { class: 'agent-grid' }, mine.map(agentCard)) : h('p', { class: 'muted small' }, 'Main session only; no sub-agents running.'));
+        mine.length ? h('ul', { class: 'agent-grid' }, mine.map((a) => agentCard(a, s.tasks || []))) : h('p', { class: 'muted small' }, 'Main session only; no sub-agents running.'));
     }))));
 }
 
 function finished(s) {
+  const tasks = s.tasks || [];
   const done = (s.live?.agents || []).filter((a) => a.display_status === 'stopped').sort((a, b) => b.updated - a.updated).slice(0, 10);
   return card('Recently finished', done.length ? h('ul', { class: 'plain-list divided' }, done.map((a) => h('li', { class: 'row gap-s wrap' },
-    runtimeChip(runtimeOf(a.session_id)), h('strong', { class: 'ellipsis', title: a.label || a.type || 'agent' }, a.label || a.type || 'agent'), modelChip(a.configured_model),
+    runtimeChip(runtimeOf(a.session_id)), h('strong', { class: 'ellipsis', title: a.type || 'agent' }, agentLabel(a, tasks)), modelChip(a.configured_model),
     h('span', { class: 'spacer' }), h('span', { class: 'muted small' }, `ran ${duration(a.elapsed_seconds)} · ${ago(a.updated)}`))))
     : empty('Nothing finished yet', null, 'check'));
 }

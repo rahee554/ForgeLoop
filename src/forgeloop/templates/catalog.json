@@ -15,7 +15,7 @@
     "multi-language": []
   },
   "agents": {
-    "core": ["coordinator", "blocker-resolver", "git-coordinator", "repository-inspector", "research-agent", "maintenance-agent", "docs-engineer", "test-engineer", "architect", "security-reviewer", "critic-correctness", "critic-necessity", "critic-security", "critic-tests", "critic-maintainability", "critic-architecture", "critic-reliability", "worker-haiku-low", "worker-haiku-medium", "worker-haiku-high", "worker-sonnet-low", "worker-sonnet-medium", "worker-sonnet-high", "worker-opus-low", "worker-opus-medium"],
+    "core": ["coordinator", "blocker-resolver", "git-coordinator", "repository-inspector", "research-agent", "maintenance-agent", "docs-engineer", "test-engineer", "architect", "security-reviewer", "critic-correctness", "critic-necessity", "critic-security", "critic-tests", "critic-maintainability", "critic-architecture", "critic-reliability", "implementer-quick", "implementer", "implementer-deep"],
     "web-ui": ["frontend-engineer", "ui-designer", "critic-ux", "visual-test-haiku"],
     "node": ["frontend-engineer", "backend-engineer"],
     "rust": ["backend-engineer", "performance-engineer", "critic-performance"],
