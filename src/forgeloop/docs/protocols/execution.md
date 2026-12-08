@@ -6,8 +6,8 @@ Read when you run or coordinate work (`project-run`).
 When a task depends on work that does not exist yet, that missing work is **your job to organize**, not a reason to stop.
 
 1. **Missing code, backend, test, fixture or follow-up task:**
-   - Create the scoped task: `project.py import` with deps, files and acceptance.
-   - Attach it as a dependency: `project.py attach-dep`.
+   - Create the scoped task: `fl.py project import` with deps, files and acceptance.
+   - Attach it as a dependency: `fl.py project attach-dep`.
    - Delegate it to a sub-agent if your runtime can spawn one and quota/depth allow. Otherwise do it yourself next.
    - When the hand-back arrives, verify it and **resume your original task**.
 2. **Several independent gaps:** launch several sub-agents in parallel, one per gap, with disjoint files. Keep working on the parts of your task that don't depend on them.
@@ -16,13 +16,13 @@ When a task depends on work that does not exist yet, that missing work is **your
    - Otherwise build and test everything up to that point against the documented interface.
    - Register the environment run as its own task, and continue.
 4. **Needs an owner decision:**
-   - Check `answer.py policy` and the decision log first. Most "decisions" are already answered.
-   - If not, pick the safest **reversible** default and record it with `project.py decision "default X because Y; revisit if Z"`. Continue.
+   - Check `fl.py answer policy` and the decision log first. Most "decisions" are already answered.
+   - If not, pick the safest **reversible** default and record it with `fl.py project decision "default X because Y; revisit if Z"`. Continue.
    - Stop only for choices that are irreversible, cost money, touch production or security policy, or contradict the user's stated scope. Even then, do all the other ready work first.
    - For those, ask the owner once, in a structured way:
      ```
-     project.py ask "Question?" --option "A" --option "B" --option "C" --option "D" --recommend 0 --task ID[,ID] --context "trade-offs"
-     project.py block ID LEASE "waiting on Q-NNNN" --kind owner-decision
+     fl.py project ask "Question?" --option "A" --option "B" --option "C" --option "D" --recommend 0 --task ID[,ID] --context "trade-offs"
+     fl.py project block ID LEASE "waiting on Q-NNNN" --kind owner-decision
      ```
      Give 2 to 4 concrete options, mark the best one with `--recommend`, and put the trade-offs in `--context`. The dashboard always adds "Other" so the owner can write their own answer. Then continue with other work. The owner answers on the dashboard's **Owner decisions** page. The answer is stored as an owner decision, linked to the question and tasks, and the tasks are unblocked automatically. Never ask in chat.
 
@@ -44,8 +44,8 @@ A task may stay unlaunched only with a concrete, recorded reason that no agent c
   3. never abandon the parent task silently.
 
 ## Loop for coordinators
-1. Run `answer.py health`: act on warnings first (stale work, review backlog, duplicates).
-2. Run `answer.py next`: assign ready tasks with disjoint files, up to the quota (a ceiling, not a target).
+1. Run `fl.py answer health`: act on warnings first (stale work, review backlog, duplicates).
+2. Run `fl.py answer next`: assign ready tasks with disjoint files, up to the quota (a ceiling, not a target).
 3. On each hand-back: verify, review, complete, commit the batch.
 4. When nothing is ready:
    - look at the bottlenecks and the critical path;

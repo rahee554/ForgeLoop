@@ -97,7 +97,7 @@ def stop_decision(s, env):
     nxt = ', '.join(t['id'] for t in ready[:5])
     return (f'ForgeLoop autonomous mode: work remains ({len(ready)} ready, {len(review)} in review). Do not stop and do not ask '
             f'the owner. Continue with project-run: {"next ready " + nxt if nxt else "review the tasks waiting for review"}. '
-            'Anything needing the owner becomes `project.py block ID LEASE "reason" --kind owner-decision` and you move on.')
+            'Anything needing the owner becomes `python .forgeloop/fl.py project block ID LEASE "reason" --kind owner-decision` and you move on.')
 
 
 def _load():

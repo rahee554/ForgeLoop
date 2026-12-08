@@ -1,8 +1,8 @@
 """Run the project's AI work unattended: a supervisor starts headless agent sessions until the plan is finished.
 
-  runner.py start [--runtime claude|codex]   start the supervisor in the background (autonomous mode required)
-  runner.py stop                             stop the supervisor and its agent session
-  runner.py status                           running?, cycles, last exit, log tail
+  fl.py runner start [--runtime claude|codex]   start the supervisor in the background (autonomous mode required)
+  fl.py runner stop                             stop the supervisor and its agent session
+  fl.py runner status                           running?, cycles, last exit, log tail
 
 Each cycle runs one headless session (`claude -p` or `codex exec`) that follows AGENTS.md and project-run. The supervisor
 starts another cycle while ready or review work remains, and stops after two cycles without plan progress, when only
@@ -19,7 +19,7 @@ STATE = DIR / 'runner.json'
 STOP = DIR / 'stop'
 MAX_IDLE_CYCLES = 2
 PROMPT = ('You are the ForgeLoop coordinator for this project. Read AGENTS.md and follow the project-run skill in autonomous mode. '
-          'Start with `python .forgeloop/fl.py answer summary` and `answer.py health`. Work through ready tasks and the review '
+          'Start with `python .forgeloop/fl.py answer summary` and `python .forgeloop/fl.py answer health`. Work through ready tasks and the review '
           'backlog with sub-agents within the quotas, with real tests and evidence. Never ask questions: decide and record a decision, '
           'or block with --kind owner-decision and continue. Keep going until every task is done, cancelled or blocked on the owner, '
           'then end with a short report.')
@@ -137,7 +137,7 @@ def start(runtime, focus=''):
     env = load(ENV)
     if env.get('mode') != 'autonomous':
         sys.exit('Unattended runs need autonomous mode, or every permission prompt would stall them: '
-                 'python .forgeloop/fl.py autonomy request, grant, then configure.py --mode autonomous --apply')
+                 'python .forgeloop/fl.py autonomy request, grant, then fl.py configure --mode autonomous --apply')
     if not read()['project'].get('onboarded'):
         sys.exit('Onboard the project first (project-onboard).')
     if alive(_read().get('supervisor_pid')):

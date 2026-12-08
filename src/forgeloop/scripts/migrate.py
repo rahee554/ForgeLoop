@@ -51,7 +51,7 @@ def archive(manifest):
         for x in manifest:
             p=allowed(x['path']);require(digest(p)==x['sha256'],'Source changed during migration; archive retained');p.unlink()
         event(s,'migration-archive',archive=aid,paths=[x['path'] for x in manifest])
-    return {'archive':aid,'files':len(manifest),'restore':'migrate.py restore '+aid}
+    return {'archive':aid,'files':len(manifest),'restore':'fl.py migrate restore '+aid}
 
 def restore(aid):
     require(len(aid)==32 and all(c in '0123456789abcdef' for c in aid),'Invalid archive ID')

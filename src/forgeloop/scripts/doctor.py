@@ -50,7 +50,7 @@ def check_plan(cfg):
         add('error', 'plan', 'Plan invalid: ' + str(exc))
     plan = ROOT / '.forgeloop/project/plan.json'
     if plan.exists() and plan.stat().st_size > 2 * 2**20:
-        add('warn', 'plan-size', f'plan.json is {plan.stat().st_size // 1024} KB; agents must use answer.py views, never read it whole')
+        add('warn', 'plan-size', f'plan.json is {plan.stat().st_size // 1024} KB; agents must use `fl.py answer` views, never read it whole')
 
 
 def check_instructions(cfg):
@@ -64,7 +64,7 @@ def check_instructions(cfg):
             add('warn', 'instruction-size', f'{len(text.encode()) // 1024} KB exceeds {limit // 1024} KB; every session pays for it. Move history to decisions.', name)
         dated = DATED_RULE.findall(text)
         if dated:
-            add('warn', 'instruction-drift', f'{len(dated)} dated rule(s); rewrite current rules and log history with project.py decision', name)
+            add('warn', 'instruction-drift', f'{len(dated)} dated rule(s); rewrite current rules and log history with `fl.py project decision`', name)
         if PERSONAL.search(text):
             add('warn', 'portability', 'Personal path or key reference in a tracked instruction file', name)
         for m in re.finditer(r'(?i)\b(?:max|limit|ceiling)\D{0,20}(\d+)\s*(?:agents|subagents)', text):
@@ -89,11 +89,11 @@ def check_settings():
         import autonomy
         miss = [n for n in autonomy.REQUIRED if n not in autonomy.granted(env)]
         if miss:
-            add('error', 'autonomy', 'Autonomous mode without the owner grants: ' + ', '.join(miss), 'autonomy.py request')
+            add('error', 'autonomy', 'Autonomous mode without the owner grants: ' + ', '.join(miss), 'fl.py autonomy request')
         if st.get('permissions', {}).get('ask'):
-            add('warn', 'autonomy', 'Autonomous mode has ask rules: a prompt would stop the run; rerun configure.py --mode autonomous --apply', rel(f))
+            add('warn', 'autonomy', 'Autonomous mode has ask rules: a prompt would stop the run; rerun fl.py configure --mode autonomous --apply', rel(f))
         if st.get('env', {}).get('FORGELOOP_MODE') != 'autonomous':
-            add('warn', 'autonomy', 'settings env lacks FORGELOOP_MODE=autonomous; rerun configure.py --apply', rel(f))
+            add('warn', 'autonomy', 'settings env lacks FORGELOOP_MODE=autonomous; rerun fl.py configure --apply', rel(f))
         for d in ('Bash(git push --force*)', 'Bash(git reset --hard*)', 'Read(**/.env)'):
             if d not in st.get('permissions', {}).get('deny', []):
                 add('error', 'autonomy', f'Autonomous mode must deny {d}', rel(f))

@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.6.0
+
+- **Global engine:** the engine is the `forgeloop` package in `src/`. `forgeloop.cmd setup` installs it to `~/.forgeloop/engines/<version>/`, side by side with other versions, and writes `~/.forgeloop/bin/forgeloop`.
+- **Projects hold only what they need:**
+  - `.forgeloop/fl.py` (a 30-line launcher), `VERSION` (the pin), config, plan, protocol docs and input examples;
+  - `AGENTS.md`, `.claude/` and `forgeloop.cmd`.
+  - No engine code is copied, unless you pass `install --vendored` or run `fl.py vendor` (for CI and cloud agents).
+- **Launcher:** it prefers the vendored engine, then the pinned engine, then the newest engine with the same major.minor (with a warning), then an importable package. Otherwise it prints a hint to run `setup`.
+- **One CLI:** `python .forgeloop/fl.py <command>` (`python -m forgeloop` from the repo). Every `python .forgeloop/scripts/X.py` is now `python .forgeloop/fl.py X`. Claude hooks are `fl.py hook lifecycle|bash-guard`.
+- **`update`:**
+  - `update apply [--to VERSION] [--dry-run]` re-pins `VERSION` and refreshes only the managed files the project has not edited. The newer engine runs its own update.
+  - `update apply --mode global` migrates a 0.5 project:
+    - removes unedited engine folders from `.forgeloop/` and archives edited ones to `.forgeloop/archive/legacy-engine-<ts>/`;
+    - rewrites old command paths in edited instruction files;
+    - regenerates the settings hooks;
+    - keeps the plan, config, docs and your agents.
+- **Update check:** the daily check compares the pinned version with the newest installed engine and the source repo.
+- **Repo:**
+  - tests moved to `tests/` (33, including launcher, vendor and 0.5-migration tests built from the 0.5.1 tree);
+  - `pyproject.toml` added;
+  - maintainer `AGENTS.md`, `CLAUDE.md` and `.claude/` added;
+  - ForgeLoop manages its own development from a local, ignored `.forgeloop/`.
+
+**Migrating a 0.5 project:**
+1. Stop its dashboard and runner.
+2. In this repo, run `forgeloop.cmd setup`.
+3. In the project, run `~/.forgeloop/bin/forgeloop update apply --mode global --dry-run`. Review the output, then run it again without `--dry-run`.
+4. Run `python .forgeloop/fl.py doctor`.
+
 ## 0.5.1
 
 - Runner: "Start working" on the dashboard, or `runner.py start`, runs the project unattended. A supervisor launches headless Claude Code or Codex sessions while ready or review work remains, pauses when there is no progress, and shows a live log. It can focus on chosen tasks.

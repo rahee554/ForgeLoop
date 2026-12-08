@@ -44,6 +44,8 @@ def assets(engine, agents=None, skills=None, source_repo=False):
     out['.forgeloop/.gitignore'] = engine / 'templates/forgeloop.gitignore'
     for f in sorted((engine / 'docs/protocols').glob('*.md')):
         out['.forgeloop/docs/protocols/' + f.name] = f
+    for n in ('profile.json', 'tasks.json', 'test.json', 'browser.json'):  # input examples agents copy from
+        out['.forgeloop/docs/templates/' + n] = engine / 'templates' / n
     if source_repo:
         return out
     out['forgeloop.cmd'] = engine / 'launcher/forgeloop.cmd'

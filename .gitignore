@@ -9,3 +9,11 @@ Thumbs.db
 .idea/
 node_modules/
 .playwright-mcp/
+
+# ForgeLoop managing this repo: local project data (plan, config, runtime, fl.py), never committed
+/.forgeloop/
+.claude/settings.local.json
+.claude/settings.backup.json
+*.egg-info/
+build/
+dist/

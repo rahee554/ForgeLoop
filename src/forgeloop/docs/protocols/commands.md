@@ -1,5 +1,5 @@
 # Minimal command index
-All commands from repository root; `P=python .forgeloop/fl.py project`, `Q=python .forgeloop/fl.py quality` (notation, not shell variables). Use literal command paths on Windows.
+All commands from repository root; `FL=python .forgeloop/fl.py`, `P=FL project`, `Q=FL quality` (notation, not shell variables: type them out). `FL help` lists every command.
 
 | Operation | Arguments |
 |---|---|
@@ -17,17 +17,18 @@ All commands from repository root; `P=python .forgeloop/fl.py project`, `Q=pytho
 | release | P release ID LEASE "reason" |
 | recovery | P recover ID "verified agent stopped" (coordinator only); P reopen ID "failed review" |
 | commit | Q commit ID[,ID] "type: meaningful message" |
-| maintenance | python .forgeloop/fl.py maintenance; Q clean-logs [--apply]; Q cleanup-backups |
-| cleaner | python .forgeloop/fl.py clean-stray [--delete] |
+| maintenance | FL maintenance; Q clean-logs [--apply]; Q cleanup-backups |
+| cleaner | FL clean-stray [--delete] |
 | owner questions | P ask "Q?" --option A --option B [--option C --option D] --recommend 0 (2-4 options; dashboard adds "Other") --task ID --context "..."; P answer Q-0001 --choice 1 --text "..." (dashboard: Owner decisions); P withdraw Q-0001 "reason"; P decision "text" [--task ID] [--by owner] |
-| autonomy | python .forgeloop/fl.py autonomy request / grant NAME... [--all] / revoke NAME / status; then configure.py --mode autonomous --apply |
-| runner | python .forgeloop/fl.py runner start [--runtime claude/codex] [--focus ID,ID] / stop / status (autonomous mode only; also on the dashboard) |
-| update | python .forgeloop/fl.py update check [--force] / apply [--from PATH] [--dry-run] / adopt --from PATH |
-| config | python .forgeloop/fl.py configure --mode standard --total 8 --haiku 4 --sonnet 3 --opus 1 --apply |
+| autonomy | FL autonomy request / grant NAME... [--all] / revoke NAME / status; then FL configure --mode autonomous --apply |
+| runner | FL runner start [--runtime claude/codex] [--focus ID,ID] / stop / status (autonomous mode only; also on the dashboard) |
+| update | FL update check [--force] / apply [--to VERSION] [--dry-run] / apply --mode global (0.5 project) / adopt |
+| engine | FL version / FL vendor (copy the engine into .forgeloop/engine for CI); machine install: `forgeloop.cmd setup` in the ForgeLoop repo |
+| config | FL configure --mode standard --total 8 --haiku 4 --sonnet 3 --opus 1 --apply |
 
-Use templates under `.forgeloop/templates`. State updates are atomic. `ready` is not a reservation: claim handles races. Preserve lease privately. Inspect exact status before changes. A task may be done but not committed; do not release its backups until verified commit. Never manually remove stale locks until PID verified stopped. Tests run executable argv without shell; select trusted local commands only. Log output may contain secrets; redact at source and never upload logs.
+Input examples: `.forgeloop/docs/templates/*.json`. State updates are atomic. `ready` is not a reservation: claim handles races. Preserve lease privately. Inspect exact status before changes. A task may be done but not committed; do not release its backups until verified commit. Never manually remove stale locks until PID verified stopped. Tests run executable argv without shell; select trusted local commands only. Log output may contain secrets; redact at source and never upload logs.
 
-Compact answers: `python .forgeloop/fl.py answer next`, `task ID`, `blockers`, `testing [ID]`, `policy`, `tree --limit 30`, `summary`.
-Environment: `python .forgeloop/fl.py environment` (detect), then `--apply --authorized` after approval. Optional browser assertions: `python .forgeloop/fl.py browser spec.json` in the Playwright-enabled interpreter. See environment-setup, fast-browser-testing, build-optimization skills.
+Compact answers: `FL answer next`, `task ID`, `blockers`, `testing [ID]`, `policy`, `tree --limit 30`, `summary`.
+Environment: `FL environment` (detect), then `--apply --authorized` after approval. Optional browser assertions: `FL browser spec.json` in the Playwright-enabled interpreter. See environment-setup, fast-browser-testing, build-optimization skills.
 
-Migration: `python .forgeloop/fl.py migrate audit --save`; approved archive: `.../migrate.py archive manifest.json --approved`; restore: `.../migrate.py restore ID --approved`. Manifest contains exact paths, SHA256 and reasons. Only explicit docs/agent/skill/hook/command/rule files, no source files or protected root configs.
+Migration: `FL migrate audit --save`; approved archive: `FL migrate archive manifest.json --approved`; restore: `FL migrate restore ID --approved`. Manifest contains exact paths, SHA256 and reasons. Only explicit docs/agent/skill/hook/command/rule files, no source files or protected root configs.
