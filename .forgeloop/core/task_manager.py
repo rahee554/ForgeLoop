@@ -131,7 +131,7 @@ def main():
         a=sub.add_parser(n)
         for x in args:a.add_argument(x)
         return a
-    cmd('priority','id','value');cmd('status');cmd('ready');cmd('scan');cmd('validate');cmd('list');cmd('show','id');cmd('onboard','file');cmd('import','file');cmd('decision','text');cmd('claim','id','owner');cmd('release','id','lease','reason');cmd('submit','id','lease','evidence');cmd('review','id','reviewer','verdict','evidence');cmd('complete','id');b=cmd('block','id','lease','reason');b.add_argument('--kind',choices=BLOCK_KINDS,default='dependency');b.add_argument('--fix',help='existing task that resolves a dependency block');cmd('unblock','id','reason');cmd('recover','id','reason');cmd('attach-dep','id','dependency');cmd('reopen','id','reason');cmd('cancel','id','reason')
+    cmd('priority','id','value');cmd('status');cmd('ready');cmd('scan');cmd('validate');cmd('list');cmd('show','id');cmd('onboard','file');cmd('import','file');mi=cmd('migrate-import','file');mi.add_argument('--approved',action='store_true');cmd('decision','text');cmd('claim','id','owner');cmd('release','id','lease','reason');cmd('submit','id','lease','evidence');cmd('review','id','reviewer','verdict','evidence');cmd('complete','id');b=cmd('block','id','lease','reason');b.add_argument('--kind',choices=BLOCK_KINDS,default='dependency');b.add_argument('--fix',help='existing task that resolves a dependency block');cmd('unblock','id','reason');cmd('recover','id','reason');cmd('attach-dep','id','dependency');cmd('reopen','id','reason');cmd('cancel','id','reason')
     a=p.parse_args(); c=a.cmd
     if c=='scan':result=scan()
     elif c in ('status','ready','list','show','validate'):
@@ -154,6 +154,35 @@ def main():
                     require(not twin or x.get('allow_duplicate') is True,f"Task {t['id']} duplicates {twin} (same title or same scope); merge it, or set allow_duplicate: true with a reason in 'why'")
                     ts[t['id']]=t
                 event(s,c,count=len(xs));result['count']=len(xs)
+            elif c=='migrate-import':
+                # One-time adoption of an existing plan: keeps status, evidence and blockers. Duplicates are reported, not refused.
+                require(a.approved,'migrate-import rewrites the plan: rerun with --approved after reviewing the file')
+                doc=load(Path(a.file));doc=doc if isinstance(doc,dict) else {'tasks':doc};xs=doc.get('tasks',[]);require(isinstance(xs,list),'tasks must be a JSON array');dups=[]
+                for x in xs:
+                    t=task_from(x);require(t['id'] not in ts,'Duplicate task: '+t['id'])
+                    st=x.get('status','planned');require(st in STATUSES and st!='running','Invalid migrated status for '+t['id']+' (running cannot be migrated; use planned)')
+                    twin=find_duplicate(ts,t)
+                    if twin and st!='cancelled':dups.append([twin,t['id']])
+                    for k in ('created','updated','started_at','submitted_at','finished_at'):
+                        if isinstance(x.get(k),str):t[k]=x[k]
+                    t['status']=st;t['evidence']=[e for e in x.get('evidence',[]) if isinstance(e,dict) and e.get('text')]
+                    t['blockers']=[b for b in x.get('blockers',[]) if isinstance(b,dict) and b.get('reason')];t['migrated_from']=x.get('migrated_from')
+                    ts[t['id']]=t
+                relaxed=[]
+                for x in xs:
+                    t=ts[x['id']]
+                    if t['status']=='done':
+                        bad=[d for d in t['deps'] if d in ts and ts[d]['status']!='done']
+                        if bad:t['deps']=[d for d in t['deps'] if d not in bad];t['why']=(t.get('why','')+' [migrated: finished before '+', '.join(bad)+']').strip();relaxed.append([t['id'],bad])
+                result['relaxed_deps']=relaxed
+                FST=('new','confirmed','fixing','verified','dismissed')
+                for f in doc.get('findings',[]):
+                    require(isinstance(f,dict) and f.get('id') and f.get('title') and f.get('status') in FST and f.get('severity') in ('low','medium','high','critical'),'Invalid migrated finding: '+str(f.get('id')))
+                    require(f['id'] not in s['findings'],'Duplicate finding: '+f['id'])
+                    s['findings'][f['id']]={'id':f['id'],'title':f['title'][:300],'evidence':f.get('evidence','')[:3000],'tasks':[t for t in f.get('tasks',[]) if t in ts],'source':f.get('source','migrated'),'severity':f['severity'],'runs':[],'status':f['status'],'reviews':f.get('reviews',[]),'fix_task':None,'created':f.get('created') or now(),'updated':now(),'migrated_from':f.get('migrated_from')}
+                for d in doc.get('decisions',[]):
+                    require(isinstance(d,dict) and str(d.get('text','')).strip(),'Invalid decision');s['decisions'].append({'at':d.get('at') or now(),'text':d['text'][:2000]})
+                event(s,c,count=len(xs),duplicates=len(dups),findings=len(doc.get('findings',[])),decisions=len(doc.get('decisions',[])));result.update(count=len(xs),duplicates=dups,findings=len(doc.get('findings',[])),decisions=len(doc.get('decisions',[])))
             elif c=='decision':s['decisions'].append({'at':now(),'text':a.text});event(s,c)
             else:
                 t=ts[a.id];status=t['status'];t['updated']=now()

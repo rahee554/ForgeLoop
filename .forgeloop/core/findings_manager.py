@@ -36,7 +36,10 @@ def verify(s,f,reviewer,evidence):
         x=s['tests'][f['source'][5:]];require(x['runs'],'No run');r=x['runs'][-1];require(r['status']=='pass' and r['fingerprint']==digest(x['paths']) and r['at']>=f['created'],'Fresh passing rerun required')
         if fix:require(r['at']>=s['tasks'][fix]['updated'],'Rerun after fix completion')
         f['verification_run']=r.get('id')
-    else:require(fix is not None,'Non-test finding requires a verified fix task')
+    else:
+        import re
+        migrated_fix=bool(f.get('migrated_from')) and re.search(r'\b[0-9a-f]{7,40}\b',evidence)
+        require(fix is not None or migrated_fix,'Non-test finding requires a verified fix task (migrated findings: cite the fix commit SHA in the evidence)')
     f['reviews'].append({'at':now(),'reviewer':reviewer,'verdict':'verified','evidence':evidence});f.update(status='verified',updated=now());event(s,'finding-verified',finding=f['id'])
 
 def main():
