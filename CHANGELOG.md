@@ -6,6 +6,7 @@
 - Scope-based install: only the agents and skills that match the project's detected stack are copied (`templates/catalog.json`, `--tags`, `--all-agents`). project-onboard writes project-specific agents for whatever is missing.
 - project-onboard runs end to end without waiting: it infers and records assumptions as decisions instead of asking.
 - `migrate-import` adopts an existing plan (tasks, findings, decisions) and relaxes dependencies of done tasks on unfinished ones, with a report. `import-markdown-tasks.py` converts markdown task folders.
+- Many projects on one machine: dashboards bind their port exclusively (Windows let two share 8765), fall back to the next free port, and expose `/api/identity` so the project list shows each project's real URL. Deleted or temporary projects are hidden; tests no longer write to the real registry.
 - doctor checks autonomous settings; shell guard denies instead of asking in autonomous mode.
 
 ## 0.3.0

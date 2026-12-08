@@ -70,6 +70,26 @@ class V04(unittest.TestCase):
         self.assertIn('"decision": "block"', self.sh(hook, stdin=stop))
         self.assertNotIn('"decision"', self.sh(hook, stdin=stop))  # no progress after 3 pushes: allowed to stop
 
+    def test_two_projects_never_share_a_dashboard_port(self):
+        import socket, time, urllib.request
+        other = Path(self.tmp.name) / 'q'; other.mkdir()
+        self.sh('.forgeloop/scripts/install.py', str(other), '--apply', cwd=ROOT)
+        s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
+        procs, urls = [], []
+        try:
+            for root in (self.root, other):
+                pr = subprocess.Popen([sys.executable, '.forgeloop/scripts/dashboard.py', '--port', str(port), '--no-browser'], cwd=root,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
+                procs.append(pr); urls.append(pr.stdout.readline().strip().split()[-1])
+            self.assertNotEqual(urls[0], urls[1])
+            for root, url in zip((self.root, other), urls):
+                got = json.loads(urllib.request.urlopen(url + '/api/identity', timeout=5).read())['root']
+                self.assertEqual(Path(got).resolve(), root.resolve())
+            listed = json.loads(self.sh('.forgeloop/scripts/projects.py'))
+            self.assertEqual(sorted(x['url'] for x in listed if x['online']), sorted(urls))
+        finally:
+            for pr in procs: pr.terminate(); pr.wait(10); pr.stdout.close(); pr.stderr.close()
+
     def test_migrate_import_relaxes_done_on_unfinished(self):
         f = self.root / 'm.json'
         f.write_text(json.dumps({'tasks': [

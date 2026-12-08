@@ -41,12 +41,22 @@ def register(root, name, url=None):
         pass  # registry is a convenience; never break the dashboard over it
 
 
-def _listening(url):
+def _listening(url, root=None):
+    """True only if a dashboard answers on url and, when root is given, it is that project's dashboard."""
     try:
         parts = urlsplit(url)
         with socket.create_connection((parts.hostname, parts.port), timeout=0.15):
-            return True
+            pass
     except (OSError, ValueError, TypeError):
+        return False
+    if root is None:
+        return True
+    try:
+        import urllib.request
+        with urllib.request.urlopen(url.rstrip('/') + '/api/identity', timeout=0.5) as r:
+            got = json.loads(r.read().decode('utf-8')).get('root')
+        return bool(got) and str(Path(got).resolve()).casefold() == str(Path(root).resolve()).casefold()
+    except Exception:
         return False
 
 
@@ -55,9 +65,11 @@ def projects(current=None):
     cur = str(Path(current).resolve()) if current else None
     for root, e in _load().items():
         exists = Path(root, '.forgeloop').is_dir()
+        if not exists:
+            continue  # folder gone (deleted or a temp test project); `projects.py --prune` removes it for good
         url = e.get('url')
         out.append({'root': root, 'name': e.get('name') or Path(root).name, 'url': url,
-                    'online': bool(url) and _listening(url), 'exists': exists,
+                    'online': bool(url) and _listening(url, root), 'exists': exists,
                     'current': root == cur, 'seen': e.get('seen', 0)})
     out.sort(key=lambda x: (not x['current'], not x['online'], -x['seen']))
     return out

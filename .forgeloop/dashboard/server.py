@@ -50,12 +50,21 @@ def static_file(path):
         base=base.resolve();file=base.joinpath(*parts).resolve() if parts else base
         if file.suffix.lower() in STATIC_TYPES and file.is_relative_to(base) and file.is_file():return file
     return None
+class Server(ThreadingHTTPServer):
+    # One port, one project. Python's default SO_REUSEADDR lets a second process bind the same port on Windows,
+    # so two projects' dashboards would silently share a URL.
+    allow_reuse_address=False
+    def server_bind(self):
+        if hasattr(socket,'SO_EXCLUSIVEADDRUSE'):self.socket.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+        super().server_bind()
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         from urllib.parse import urlsplit
         host=self.headers.get('Host','');allowed={f'127.0.0.1:{self.server.server_port}',f'localhost:{self.server.server_port}'}
         if host not in allowed:self.send_error(403);return
         path=urlsplit(self.path).path
+        if path=='/api/identity':  # lets the registry confirm which project answers on a port
+            body=json.dumps({'root':str(ROOT)}).encode();self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
         try:
             if path=='/api/events':
                 self.send_response(200);self.send_header('Content-Type','text/event-stream');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();last=None
@@ -109,8 +118,10 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--port',type=int);p.add_argument('--no-browser',action='store_true');a=p.parse_args();port=a.port if a.port is not None else load(ENV)['dashboard']['preferred_port']
-    try:server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
-    except OSError:server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+    server=None
+    for cand in ([port] if port==0 else [port+i for i in range(20)])+[0]:
+        try:server=Server(('127.0.0.1',cand),Handler);break
+        except OSError:continue
     url=f'http://127.0.0.1:{server.server_port}';atomic(P/'runtime/dashboard.json',{'url':url,'pid':os.getpid()});_pj=read()['project'];registry.register(ROOT,_pj.get('name') if _pj.get('onboarded') else ROOT.name,url);print('Project dashboard: '+url,flush=True)
     def maintain_loop():
         from maintenance import run

@@ -1,4 +1,5 @@
 import json, os, shutil, socket, subprocess, sys, tempfile, time, unittest, urllib.request, urllib.error
+os.environ['FORGELOOP_HOME']=tempfile.mkdtemp(prefix='forgeloop-home-')  # never touch the user's real project registry
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 class Harness(unittest.TestCase):
