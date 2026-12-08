@@ -24,7 +24,7 @@ try:
                 cfg['permissions'][k]=list(dict.fromkeys(permissions.get(k,[])+cfg['permissions'].get(k,[])))
         hooks=current.get('hooks',{})
         for k,v in hooks.items():
-            extra=[h for h in v if not any('forgeloop/integrations/claude/hooks/lifecycle.py' in x.get('command','') for x in h.get('hooks',[]))]
+            extra=[h for h in v if not any('forgeloop/integrations/claude/hooks/' in x.get('command','') for x in h.get('hooks',[]))]
             cfg['hooks'][k]=extra+cfg['hooks'].get(k,[])
         cfg={**current,**cfg,'env':{**current.get('env',{}),**cfg['env']},'permissions':{**permissions,**cfg['permissions']}}
     if a.apply:

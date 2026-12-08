@@ -42,7 +42,8 @@
   "git": {
     "commit_mode": "batch",
     "auto_push": false,
-    "require_commit_for_cleanup": true
+    "require_commit_for_cleanup": true,
+    "max_commit_files": 40
   },
   "testing": {
     "require_registered_test": true,
@@ -79,5 +80,12 @@
     "auto_detect": true,
     "auto_apply_locked_dependencies_in_isolated_dev": true,
     "system_install_requires_review": true
+  },
+  "health": {
+    "stale_running_hours": 8,
+    "stale_review_hours": 48,
+    "max_review_backlog": 10,
+    "enforce_review_limit": true,
+    "max_instruction_kb": 12
   }
 }

@@ -37,12 +37,32 @@ def transaction():
     conn=sqlite3.connect(db,timeout=15,isolation_level=None)
     try:
         conn.execute('BEGIN IMMEDIATE')
-        s=read();yield s;validate(s);s['revision']+=1;atomic(STATE,s)
+        s=read();before=json.dumps(s,sort_keys=True);yield s
+        if json.dumps(s,sort_keys=True)!=before:validate(s);s['revision']+=1;atomic(STATE,s)  # no-op transactions leave the file untouched
         conn.commit()
     finally:conn.close()
 
+MAX_EVENTS=400
 def event(s,action,task=None,**details):
     s['events'].append(dict(at=now(),action=action,task=task,**details))
+    if len(s['events'])>MAX_EVENTS:
+        # Keep the plan small enough to load cheaply: archive older events as JSON lines.
+        old=s['events'][:-MAX_EVENTS//2]; s['events']=s['events'][-MAX_EVENTS//2:]
+        hist=P/'project/history'; hist.mkdir(parents=True,exist_ok=True)
+        with open(hist/f"events-{old[0]['at'][:7]}.jsonl",'a',encoding='utf-8') as f:
+            for e in old:f.write(json.dumps(e,ensure_ascii=False)+chr(10))
+        s['events_archived']=s.get('events_archived',0)+len(old)
+
+BLOCK_KINDS=('dependency','owner-decision','credentials','capacity','external')
+def norm_title(t):return ' '.join(re.sub(r'[^a-z0-9]+',' ',t.casefold()).split())
+def find_duplicate(ts,t):
+    """Return the ID of an open task with the same normalized title, or the same title words and identical files."""
+    nt=norm_title(t['title']); files=sorted(f.replace(chr(92),'/').casefold() for f in t['files'])
+    for o in ts.values():
+        if o['status']=='cancelled':continue
+        if norm_title(o['title'])==nt:return o['id']
+        if set(norm_title(o['title']).split())==set(nt.split()) and sorted(f.replace(chr(92),'/').casefold() for f in o['files'])==files:return o['id']
+    return None
 
 def validate(s):
     ts=s['tasks']; visiting=set(); done=set()
@@ -69,7 +89,7 @@ def task_from(x):
     require(x.get('acceptance'),'Acceptance criteria required')
     require(x.get('files'),'Declare owned files or directories; use . for exclusive whole-project ownership')
     require(type(x.get('priority',50)) is int and 0<=x.get('priority',50)<=100,'Priority must be 0..100')
-    return dict(id=k,title=x['title'],description=x.get('description',''),why=x.get('why',''),phase=x.get('phase','implementation'),deps=list(dict.fromkeys(x.get('deps',[]))),files=x.get('files',[]),acceptance=x['acceptance'],model=x.get('model','sonnet'),risk=x.get('risk','normal'),priority=x.get('priority',50),status='planned',owner=None,lease=None,evidence=[],reviews=[],blockers=[],updated=now())
+    return dict(id=k,title=x['title'],description=x.get('description',''),why=x.get('why',''),phase=x.get('phase','implementation'),deps=list(dict.fromkeys(x.get('deps',[]))),files=x.get('files',[]),acceptance=x['acceptance'],model=x.get('model','sonnet'),risk=x.get('risk','normal'),priority=x.get('priority',50),status='planned',owner=None,lease=None,evidence=[],reviews=[],blockers=[],created=now(),updated=now())
 
 def ready(s,t):return t['status']=='planned' and all(s['tasks'][d]['status']=='done' for d in t['deps'])
 def active(s):return [t for t in s['tasks'].values() if t['status']=='running']
@@ -111,7 +131,7 @@ def main():
         a=sub.add_parser(n)
         for x in args:a.add_argument(x)
         return a
-    cmd('priority','id','value');cmd('status');cmd('ready');cmd('scan');cmd('validate');cmd('list');cmd('show','id');cmd('onboard','file');cmd('import','file');cmd('decision','text');cmd('claim','id','owner');cmd('release','id','lease','reason');cmd('submit','id','lease','evidence');cmd('review','id','reviewer','verdict','evidence');cmd('complete','id');cmd('block','id','lease','reason');cmd('unblock','id','reason');cmd('recover','id','reason');cmd('attach-dep','id','dependency');cmd('reopen','id','reason');cmd('cancel','id','reason')
+    cmd('priority','id','value');cmd('status');cmd('ready');cmd('scan');cmd('validate');cmd('list');cmd('show','id');cmd('onboard','file');cmd('import','file');cmd('decision','text');cmd('claim','id','owner');cmd('release','id','lease','reason');cmd('submit','id','lease','evidence');cmd('review','id','reviewer','verdict','evidence');cmd('complete','id');b=cmd('block','id','lease','reason');b.add_argument('--kind',choices=BLOCK_KINDS,default='dependency');b.add_argument('--fix',help='existing task that resolves a dependency block');cmd('unblock','id','reason');cmd('recover','id','reason');cmd('attach-dep','id','dependency');cmd('reopen','id','reason');cmd('cancel','id','reason')
     a=p.parse_args(); c=a.cmd
     if c=='scan':result=scan()
     elif c in ('status','ready','list','show','validate'):
@@ -129,7 +149,10 @@ def main():
             elif c=='import':
                 xs=load(Path(a.file));require(isinstance(xs,list),'Import a JSON array')
                 for x in xs:
-                    t=task_from(x);require(t['id'] not in ts,'Duplicate task: '+t['id']);ts[t['id']]=t
+                    t=task_from(x);require(t['id'] not in ts,'Duplicate task: '+t['id'])
+                    twin=find_duplicate(ts,t)
+                    require(not twin or x.get('allow_duplicate') is True,f"Task {t['id']} duplicates {twin} (same title or same scope); merge it, or set allow_duplicate: true with a reason in 'why'")
+                    ts[t['id']]=t
                 event(s,c,count=len(xs));result['count']=len(xs)
             elif c=='decision':s['decisions'].append({'at':now(),'text':a.text});event(s,c)
             else:
@@ -137,12 +160,17 @@ def main():
                 if c=='priority':
                     priority=int(a.value);require(0<=priority<=100,'Priority must be 0..100');t['priority']=priority
                 elif c=='claim':
-                    require(ready(s,t),'Task not ready');require(capacity(s,t['model']),'Model/total quota exhausted');require(not any(conflict(t['files'],r['files']) for r in active(s)),'File ownership conflict')
+                    require(ready(s,t),'Task not ready');backlog=sum(z['status']=='review' for z in ts.values());hc=load(ENV).get('health',{});require(not hc.get('enforce_review_limit',True) or backlog<=hc.get('max_review_backlog',10),f'Review backlog {backlog} exceeds limit; review or reopen tasks before claiming new work');require(capacity(s,t['model']),'Model/total quota exhausted');require(not any(conflict(t['files'],r['files']) for r in active(s)),'File ownership conflict')
                     t.update(status='running',owner=a.owner,lease=secrets.token_hex(16),started_at=now());result['lease']=t['lease']
                 elif c in ('release','submit','block'):
                     require(status=='running' and secrets.compare_digest(t['lease'],a.lease),'Invalid running lease')
-                    if c=='submit':require(a.evidence.strip(),'Evidence required');t['evidence'].append({'at':now(),'text':a.evidence});t['reviews']=[];t['status']='review'
-                    elif c=='block':t['blockers'].append({'at':now(),'reason':a.reason,'resolved':False});t['status']='blocked'
+                    if c=='submit':require(a.evidence.strip(),'Evidence required');t['evidence'].append({'at':now(),'text':a.evidence});t['reviews']=[];t['status']='review';t['submitted_at']=now()
+                    elif c=='block':
+                        # Missing work is not a reason to stop: it must exist as a task first (see protocols/execution.md).
+                        if a.kind=='dependency':
+                            require(a.fix and a.fix in ts and a.fix!=a.id,'Dependency block needs --fix TASK: create the missing work as a task first, delegate it, then block on it')
+                            require(ts[a.fix]['status']!='cancelled','Fix task is cancelled');t['deps']=list(dict.fromkeys(t['deps']+[a.fix]))
+                        t['blockers'].append({'at':now(),'reason':a.reason,'kind':a.kind,'fix':a.fix,'resolved':False});t['status']='blocked'
                     else:t['status']='planned'
                     t['lease']=None
                     if c=='release':t['owner']=None
@@ -151,7 +179,7 @@ def main():
                 elif c=='complete':
                     require(status=='review' and t['evidence'],'Submit evidence first');latest={r['reviewer']:r for r in t['reviews']};needed=load(ENV)['review_quorum'][t['risk']];require(len(latest)>=needed and all(r['verdict']=='pass' for r in latest.values()),'Review quorum not met or failed review remains');require(all(ts[d]['status']=='done' for d in t['deps']),'Unfinished dependency');
                     from quality import assert_test_gate
-                    assert_test_gate(s,t);t['status']='done'
+                    assert_test_gate(s,t);t['status']='done';t['finished_at']=now()
                 elif c=='unblock':
                     require(status=='blocked','Not blocked');require(all(ts[d]['status']=='done' for d in t['deps']),'Dependencies unfinished');
                     for b in t['blockers']:b.update(resolved=True,resolution=a.reason)

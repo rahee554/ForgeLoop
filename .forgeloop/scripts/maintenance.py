@@ -16,5 +16,7 @@ def run(force=False,precommit=False,protect=()):
         spec=importlib.util.spec_from_file_location('stray',P/'scripts/clean-stray.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
         try:result=m.clean(ROOT,apply,paths) if cfg['stray_mode']!='off' else {'skipped':'disabled'}
         except subprocess.CalledProcessError:result={'skipped':'not a Git repository'}
-        logs=clean_logs(cfg['clean_old_logs']);record={'epoch':time.time(),'strays':result,'logs':logs,'precommit':precommit};atomic(marker,record);event(s,'maintenance',deleted=len(result.get('deleted',[])),logs=len(logs['files']));return record
+        logs=clean_logs(cfg['clean_old_logs']);record={'epoch':time.time(),'strays':result,'logs':logs,'precommit':precommit};atomic(marker,record)
+        if result.get('deleted') or logs['files']:event(s,'maintenance',deleted=len(result.get('deleted',[])),logs=len(logs['files']))
+        return record
 if __name__=='__main__':print(json.dumps(run(force=True),indent=2))

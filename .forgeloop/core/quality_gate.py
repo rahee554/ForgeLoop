@@ -77,6 +77,7 @@ def commit(ids,message):
     if policy['maintenance']['before_commit']:maintain(force=True,precommit=True,protect=paths)
     # Add only existing paths or tracked deletions. Missing never-created files are excluded.
     paths=[p for p in paths if scoped(p).exists() or subprocess.run(['git','ls-files','--error-unmatch','--',p],cwd=ROOT,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0]
+    if len(paths)>policy['git'].get('max_commit_files',40):print(f'WARNING: commit touches {len(paths)} files; prefer smaller task-scoped commits',file=sys.stderr)
     require(paths,'No committable files');git('add','--',*paths);git('commit','-m',message,'--',*paths);sha=git('rev-parse','HEAD')
     with transaction() as s:s['commits'].append({'at':now(),'sha':sha,'tasks':ids,'message':message,'paths':paths});event(s,'commit',sha=sha)
     if policy['backups']['delete_after_verified_commit']:cleanup_backups()
@@ -106,6 +107,13 @@ def clean_logs(apply=False):
         if q.stat().st_mtime<cut:
             candidates.append(q.name)
             if apply:q.unlink()
+    scratch=P/'runtime/scratch'
+    if scratch.is_dir():
+        # Agent scratch (one-off reviews, punch lists, probe scripts) never reaches Git and expires like logs.
+        for q in scratch.rglob('*'):
+            if q.is_file() and not q.is_symlink() and q.stat().st_mtime<cut:
+                candidates.append('scratch/'+q.relative_to(scratch).as_posix())
+                if apply:q.unlink()
     return {'applied':apply,'files':candidates,'retention_days':days}
 def main():
     a=argparse.ArgumentParser();sub=a.add_subparsers(dest='cmd',required=True)
