@@ -1,0 +1,205 @@
+// App shell: hash router, live data, chrome (nav, header, theme) and safe re-rendering.
+import { h, $, $$ } from './core/dom.js';
+import { fetchState, post, watch } from './core/api.js';
+import { derive } from './core/model.js';
+import { icon } from './components/icons.js';
+import { toast } from './components/toast.js';
+import { initDrawer, syncDrawer } from './components/drawer.js';
+import { empty } from './components/ui.js';
+import overview from './pages/overview.js';
+import board from './pages/board.js';
+import timeline from './pages/timeline.js';
+import tasks from './pages/tasks.js';
+import agents from './pages/agents.js';
+import quality from './pages/quality.js';
+import historyPage from './pages/history.js';
+import workspace from './pages/workspace.js';
+
+const PAGES = [
+  { id: 'overview', label: 'Overview', render: overview },
+  { id: 'board', label: 'Board', render: board, count: (s, d) => d.openCount },
+  { id: 'timeline', label: 'Timeline', render: timeline },
+  { id: 'tasks', label: 'Tasks', render: tasks, count: (s) => s.tasks.length },
+  { id: 'agents', label: 'Agents', render: agents, count: (s, d) => d.running.length, tone: 'live' },
+  { id: 'quality', label: 'Quality', render: quality, count: (s, d) => d.openFindings.length + d.failingTests.length, tone: 'warn' },
+  { id: 'history', label: 'History', render: historyPage },
+  { id: 'workspace', label: 'Workspace', render: workspace },
+];
+const POLL_MS = 15000;
+const app = { state: null, d: null, ui: {}, route: parseRoute(), pending: false, live: 'connecting', loading: null, lastPage: null };
+
+function parseRoute() {
+  const raw = location.hash.replace(/^#\/?/, '');
+  const [path, query = ''] = raw.split('?');
+  const params = new URLSearchParams(query);
+  return { page: PAGES.some((p) => p.id === path) ? path : 'overview', task: params.get('task'), params };
+}
+const href = (page, task) => `#/${page}${task ? `?task=${encodeURIComponent(task)}` : ''}`;
+
+const ctx = () => ({
+  state: app.state, d: app.d, route: app.route, ui: (app.ui[app.route.page] ||= {}),
+  openTask: (id) => { location.hash = href(app.route.page, id); },
+  go: (page) => { location.hash = href(page); },
+  rerender: () => render({ force: true }), refresh: () => load(), post, toast,
+});
+
+/** True while the user is typing or choosing in a form control: live refreshes wait until blur. */
+function isEditing() {
+  const a = document.activeElement;
+  if (!a || a === document.body) return false;
+  if (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') return true;
+  return a.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset', 'range'].includes(a.type);
+}
+
+function renderChrome() {
+  const s = app.state;
+  const project = s.stats.project || {};
+  const name = project.onboarded ? project.name : 'ForgeLoop';
+  $('#project-name').textContent = name;
+  const root = $('#project-root');
+  root.textContent = s.root || '';
+  root.title = s.root || '';
+  $('#version').textContent = s.version ? `v${s.version}` : 'Project harness';
+  document.title = `${PAGES.find((p) => p.id === app.route.page).label} · ${name} · ForgeLoop`;
+  const nav = $('#nav');
+  const focusedKey = nav.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  nav.replaceChildren(h('ul', {}, PAGES.map((p) => {
+    const n = p.count ? p.count(s, app.d) : null;
+    return h('li', {}, h('a', { href: href(p.id), class: 'nav-link', 'data-key': `nav-${p.id}`, 'aria-current': p.id === app.route.page ? 'page' : null },
+      icon(p.id, { size: 18 }), h('span', { class: 'nav-label' }, p.label),
+      n ? h('span', { class: ['nav-count', p.tone && `tone-${p.tone}`], 'aria-label': `${n} items` }, n) : null));
+  })));
+  if (focusedKey) nav.querySelector(`[data-key="${focusedKey}"]`)?.focus();
+  $('#sidebar-foot').replaceChildren(
+    h('span', { class: 'pill' }, `${s.policy?.mode || 'standard'} mode`),
+    h('span', { class: 'muted small' }, `Local only · ${location.host}`));
+  renderLive();
+}
+
+function renderLive() {
+  const labels = { live: 'Live', reconnecting: 'Reconnecting', offline: 'Offline', connecting: 'Connecting' };
+  const el = $('#live');
+  el.dataset.state = app.live;
+  $('#live-text').textContent = labels[app.live];
+  el.title = app.live === 'live' ? 'Receiving live updates' : 'Live updates paused; retrying automatically';
+}
+
+function renderPage() {
+  const content = $('#content');
+  const scrolls = new Map($$('[data-keep-scroll]', content).map((el) => [el.dataset.keepScroll, [el.scrollLeft, el.scrollTop]]));
+  const active = document.activeElement;
+  const focusKey = content.contains(active) ? active?.dataset?.key : null;
+  const changedPage = app.lastPage !== app.route.page;
+  const page = PAGES.find((p) => p.id === app.route.page);
+  let node;
+  try {
+    node = page.render(ctx());
+  } catch (err) {
+    console.error(err);
+    node = h('div', { class: 'page' }, empty('This page failed to render', String(err.message || err), 'alert'));
+  }
+  content.replaceChildren(node);
+  if (!changedPage) {
+    for (const el of $$('[data-keep-scroll]', content)) {
+      const saved = scrolls.get(el.dataset.keepScroll);
+      if (saved) [el.scrollLeft, el.scrollTop] = saved;
+    }
+    if (focusKey) content.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
+  } else if (app.lastPage) {
+    window.scrollTo(0, 0);
+    content.focus({ preventScroll: true });
+  }
+  app.lastPage = app.route.page;
+}
+
+function render({ force = false } = {}) {
+  if (!app.state) return;
+  renderChrome();
+  if (!force && isEditing()) { app.pending = true; return; }
+  app.pending = false;
+  renderPage();
+  syncDrawer(ctx());
+}
+
+async function load() {
+  if (app.loading) { app.reload = true; return app.loading; }
+  app.loading = (async () => {
+    try {
+      app.state = await fetchState();
+      app.d = derive(app.state);
+      if (app.live === 'offline' || app.live === 'connecting') app.live = app.sse ? 'live' : 'reconnecting';
+      render();
+    } catch (err) {
+      app.live = 'offline';
+      if (app.state) renderLive();
+      else $('#content').replaceChildren(h('div', { class: 'page' }, empty('Cannot reach the dashboard API', `${err.message}. Is the dashboard process still running?`, 'alert')));
+    } finally {
+      app.loading = null;
+      if (app.reload) { app.reload = false; load(); }
+    }
+  })();
+  return app.loading;
+}
+
+let debounce = 0;
+const scheduleLoad = () => { clearTimeout(debounce); debounce = setTimeout(load, 200); };
+
+// Theme: light by default, dark on request; respects the OS only until the user chooses.
+function applyTheme(theme, save) {
+  document.documentElement.dataset.theme = theme;
+  if (save) try { localStorage.setItem('forgeloop-theme', theme); } catch { /* storage may be blocked */ }
+  const btn = $('#theme-btn');
+  const next = theme === 'dark' ? 'light' : 'dark';
+  btn.replaceChildren(icon(theme === 'dark' ? 'sun' : 'moon'));
+  btn.setAttribute('aria-label', `Switch to ${next} theme`);
+  btn.title = `Switch to ${next} theme`;
+}
+
+function setNav(open) {
+  document.body.classList.toggle('nav-open', open);
+  $('#menu-btn').setAttribute('aria-expanded', String(open));
+  $('#scrim').hidden = !open;
+  if (open) $('#nav a')?.focus();
+}
+
+function init() {
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', false);
+  $('#theme-btn').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', (e) => {
+    let saved = null;
+    try { saved = localStorage.getItem('forgeloop-theme'); } catch { /* ignore */ }
+    if (!saved) applyTheme(e.matches ? 'dark' : 'light', false);
+  });
+  $('#menu-btn').replaceChildren(icon('menu'));
+  $('#menu-btn').addEventListener('click', () => setNav(!document.body.classList.contains('nav-open')));
+  $('#scrim').addEventListener('click', () => setNav(false));
+  $('#nav').addEventListener('click', (e) => { if (e.target.closest('a')) setNav(false); });
+  $('.skip').addEventListener('click', (e) => { e.preventDefault(); $('#content').focus(); });
+
+  initDrawer(() => { if (app.route.task) location.hash = href(app.route.page); });
+  window.addEventListener('hashchange', () => {
+    app.route = parseRoute();
+    render({ force: true });
+  });
+  document.addEventListener('focusout', () => setTimeout(() => { if (app.pending && !isEditing()) render(); }, 0));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.body.classList.contains('nav-open')) { setNav(false); $('#menu-btn').focus(); return; }
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || isEditing() || $('#drawer').open) return;
+    e.preventDefault();
+    const search = $('#content [data-search]');
+    if (search) { search.focus(); search.select(); return; }
+    location.hash = href('tasks');
+    requestAnimationFrame(() => $('#content [data-search]')?.focus());
+  });
+
+  app.sse = false;
+  watch(scheduleLoad, (status) => {
+    app.sse = status === 'live';
+    if (app.live !== 'offline' || status === 'live') app.live = status;
+    if (app.state) renderLive();
+  });
+  setInterval(load, POLL_MS);
+  load();
+}
+
+init();

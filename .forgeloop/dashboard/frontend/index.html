@@ -1,40 +1,51 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="ForgeLoop project dashboard: plan, build, verify, improve.">
 <title>ForgeLoop</title>
-<link rel="icon" href="/icon.svg">
-<link rel="stylesheet" href="/style.css">
-<script defer src="/app.js"></script>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<script src="/theme-init.js"></script>
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/layout.css">
+<link rel="stylesheet" href="/css/components.css">
+<link rel="stylesheet" href="/css/pages.css">
+<script type="module" src="/js/main.js"></script>
 </head>
 <body>
-<aside class="side">
-  <a class="brand" href="#overview" aria-label="ForgeLoop home">
-    <img src="/icon.svg" alt="" width="34" height="34">
-    <span><b>Forge<i>Loop</i></b><small id="ver">Agent workspace</small></span>
-  </a>
-  <nav id="nav" aria-label="Sections"></nav>
-  <div class="side-foot">
-    <div class="pill" id="mode">standard</div>
-    <small>Local only · 127.0.0.1</small>
+<a class="skip" href="#content">Skip to content</a>
+<div class="app">
+  <aside class="sidebar" id="sidebar" aria-label="Primary">
+    <a class="brand" href="#/overview" aria-label="ForgeLoop overview">
+      <img src="/icon.svg" alt="" width="32" height="32">
+      <span class="brand-text"><span class="brand-name">Forge<span class="brand-accent">Loop</span></span><span class="brand-sub" id="version">Project harness</span></span>
+    </a>
+    <nav id="nav" aria-label="Sections"></nav>
+    <div class="sidebar-foot" id="sidebar-foot"></div>
+  </aside>
+  <div class="scrim" id="scrim" hidden></div>
+  <div class="main">
+    <header class="topbar">
+      <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"></button>
+      <div class="project">
+        <h1 id="project-name">ForgeLoop</h1>
+        <code id="project-root" class="project-path"></code>
+      </div>
+      <div class="top-actions">
+        <span class="live" id="live" data-state="connecting" role="status"><span class="live-dot" aria-hidden="true"></span><span id="live-text">Connecting</span></span>
+        <button type="button" class="icon-btn" id="theme-btn" aria-label="Switch to dark theme"></button>
+      </div>
+    </header>
+    <main id="content" tabindex="-1">
+      <div class="page"><p class="muted">Loading ForgeLoop dashboard…</p></div>
+      <noscript><p>The ForgeLoop dashboard needs JavaScript enabled.</p></noscript>
+    </main>
   </div>
-</aside>
-<main>
-  <header class="top">
-    <div class="title">
-      <div class="crumbs"><span id="crumb">Overview</span><code id="root" title="Project directory"></code></div>
-      <h1 id="name">ForgeLoop</h1>
-      <p id="scope"></p>
-    </div>
-    <div class="live" id="live" role="status"><span class="dot"></span><span id="livetext">Connecting…</span></div>
-  </header>
-  <section id="content" tabindex="-1"></section>
-</main>
-<dialog id="detail" class="sheet">
-  <div class="sheet-head"><h2 id="detailtitle"></h2><button id="close" class="icon-btn" aria-label="Close">✕</button></div>
-  <div id="detailbody"></div>
-</dialog>
-<div id="toast" class="toast" role="status" aria-live="polite"></div>
+</div>
+<dialog id="drawer" class="drawer" aria-labelledby="drawer-title"></dialog>
+<div id="toasts" class="toasts"></div>
 </body>
 </html>

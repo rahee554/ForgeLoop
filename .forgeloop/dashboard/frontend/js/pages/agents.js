@@ -1,0 +1,94 @@
+// Agents: live sessions by runtime, claim capacity, recently finished agents, role roster and skills.
+import { h } from '../core/dom.js';
+import { icon } from '../components/icons.js';
+import { modelChip, runtimeChip, pill } from '../components/badges.js';
+import { pageHead, card, empty, meter, segmented, searchInput } from '../components/ui.js';
+import { runtimeOf, MODELS } from '../core/model.js';
+import { ago, duration, shortId, plural } from '../core/format.js';
+
+const STATUS_TEXT = { running: 'Running', unconfirmed: 'No recent signal', stopped: 'Finished' };
+
+function agentCard(a) {
+  return h('li', { class: `agent-card is-${a.display_status}` },
+    h('div', { class: 'row gap-s' }, h('span', { class: `live-dot ${a.display_status}`, 'aria-hidden': 'true' }),
+      h('strong', { class: 'agent-type' }, a.type || 'agent'), h('span', { class: 'spacer' }), modelChip(a.configured_model)),
+    h('div', { class: 'agent-meta' },
+      h('span', {}, STATUS_TEXT[a.display_status] || a.display_status),
+      h('span', {}, duration(a.elapsed_seconds)),
+      a.tool ? h('span', { class: 'mono' }, a.tool) : null,
+      h('span', { class: 'mono muted', title: a.id }, shortId(a.id, 10))));
+}
+
+function capacity(s, d) {
+  const lim = s.stats.limits || {};
+  const active = s.stats.active_models || {};
+  const totalActive = MODELS.reduce((n, m) => n + (active[m] || 0), 0);
+  const liveByModel = {};
+  for (const a of d.running) if (a.configured_model) liveByModel[a.configured_model] = (liveByModel[a.configured_model] || 0) + 1;
+  return card('Capacity', h('div', { class: 'stack' },
+    meter(totalActive, lim.total || 0, { label: 'All running claims', detail: `${totalActive} of ${lim.total ?? '—'}` }),
+    MODELS.map((m) => meter(active[m] || 0, lim.models?.[m] ?? 0, { label: `${m[0].toUpperCase()}${m.slice(1)}`, detail: `${active[m] || 0} of ${lim.models?.[m] ?? 0} · ${liveByModel[m] || 0} live` })),
+    h('p', { class: 'muted small' }, `Claims count running tasks per model tier. Spawn depth ${lim.spawn_depth ?? '—'}, ${lim.reserve_for_blockers ?? 0} slot reserved for blockers.`)),
+  { sub: 'Quotas are ceilings, not targets' });
+}
+
+function sessions(s, d) {
+  const live = s.live || {};
+  const agents = live.agents || [];
+  const active = (live.sessions || []).filter((x) => x.status === 'running' || agents.some((a) => a.session_id === x.id && a.display_status !== 'stopped'));
+  if (!active.length) return card('Live sessions', empty('No active sessions', 'Claude Code reports through hooks; other runtimes report with agents.py (see Workspace).', 'agents'), { cls: 'span-2' });
+  const groups = {};
+  for (const x of active) (groups[runtimeOf(x.id)] ||= []).push(x);
+  return card('Live sessions', h('div', { class: 'stack' }, Object.entries(groups).map(([rt, list]) => h('div', { class: 'runtime-group' },
+    h('h4', { class: 'runtime-head' }, runtimeChip(rt), h('span', { class: 'muted small' }, plural(list.length, 'session'))),
+    list.map((x) => {
+      const mine = agents.filter((a) => a.session_id === x.id && a.display_status !== 'stopped');
+      return h('div', { class: 'session' },
+        h('div', { class: 'session-head' }, h('span', { class: 'mono', title: x.id }, shortId(x.id.replace(/^[^:]+:/, ''), 14)),
+          h('span', { class: 'muted small' }, `started ${ago(x.started)} · last signal ${ago(x.updated)}`)),
+        mine.length ? h('ul', { class: 'agent-grid' }, mine.map(agentCard)) : h('p', { class: 'muted small' }, 'Main session only; no sub-agents running.'));
+    })))),
+  { cls: 'span-2', sub: live.note });
+}
+
+function finished(s) {
+  const done = (s.live?.agents || []).filter((a) => a.display_status === 'stopped').sort((a, b) => b.updated - a.updated).slice(0, 10);
+  return card('Recently finished', done.length ? h('ul', { class: 'plain-list divided' }, done.map((a) => h('li', { class: 'row gap-s wrap' },
+    runtimeChip(runtimeOf(a.session_id)), h('strong', {}, a.type || 'agent'), modelChip(a.configured_model),
+    h('span', { class: 'spacer' }), h('span', { class: 'muted small' }, `ran ${duration(a.elapsed_seconds)} · ${ago(a.updated)}`))))
+    : empty('Nothing finished yet', null, 'check'));
+}
+
+function roster(s, ctx) {
+  const ui = ctx.ui;
+  const all = s.roster?.agents || [];
+  const list = h('div', {});
+  const groups = ['specialist', 'critic', 'worker'];
+  const draw = () => {
+    const q = (ui.q || '').toLowerCase();
+    const items = all.filter((a) => (!ui.group || a.group === ui.group) && (!q || `${a.name} ${a.description}`.toLowerCase().includes(q)));
+    list.replaceChildren(items.length ? h('ul', { class: 'roster' }, items.map((a) => h('li', { class: 'role' },
+      h('div', { class: 'row gap-s' }, h('strong', { class: 'mono role-name' }, a.name), h('span', { class: 'spacer' }), modelChip(a.model)),
+      h('p', { class: 'muted small' }, a.description), a.effort ? h('span', { class: 'role-effort' }, `effort: ${a.effort}`) : null)))
+      : empty('No matching roles', null, 'search'));
+  };
+  draw();
+  const seg = segmented('Role group', [{ value: '', label: 'All', count: all.length }, ...groups.map((g) => ({ value: g, label: `${g[0].toUpperCase()}${g.slice(1)}s`, count: all.filter((a) => a.group === g).length }))],
+    ui.group || '', (v) => { ui.group = v; ctx.rerender(); });
+  return card('Role roster', h('div', { class: 'stack' }, h('div', { class: 'toolbar' }, seg, searchInput(ui.q, (v) => { ui.q = v; draw(); }, 'Search roles')), list),
+    { cls: 'span-2', sub: 'Briefs in .claude/agents. Any runtime can use them; model is a tier, not a vendor lock.' });
+}
+
+function skills(s) {
+  const list = s.roster?.skills || [];
+  return card('Skills', list.length ? h('ul', { class: 'skills' }, list.map((x) => h('li', {}, h('code', {}, `/${x.name}`), h('span', { class: 'muted small' }, x.description))))
+    : empty('No skills found', null, 'bolt'), { cls: 'span-2', sub: 'Plain Markdown procedures in .claude/skills; slash commands in Claude Code.' });
+}
+
+export default function agentsPage(ctx) {
+  const { state: s, d } = ctx;
+  return h('div', { class: 'page' },
+    pageHead('Agents', 'Who is working right now, and who is available.', pill(`${d.running.length} active`, d.running.length ? 'live' : '')),
+    h('div', { class: 'grid' }, sessions(s, d), capacity(s, d), finished(s), roster(s, ctx), skills(s)),
+    h('p', { class: 'muted small foot-note' }, icon('info', { size: 14 }), ' Runtime is taken from the session prefix: codex:, cursor:, gemini: ... and no prefix means Claude Code.'));
+}

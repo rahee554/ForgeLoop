@@ -5,7 +5,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"core"))
 from agent_manager import snapshot
-import registry
+import registry, insights
 from project import P,ROOT,ENV,read,stats,load,atomic,ready,transaction,event,require
 TOKEN=secrets.token_urlsafe(32)
 UI=P/'dashboard/frontend'; LOG=P/'logs'
@@ -38,6 +38,18 @@ def roster():
         m=frontmatter(f);skills.append({'name':m.get('name',f.parent.name),'description':m.get('description','')})
     integrations=[{'name':n,'path':p,'note':d,'present':(ROOT/p).exists()} for n,p,d in INTEGRATIONS]
     return {'agents':agents,'skills':skills,'integrations':integrations}
+STATIC_TYPES={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'}
+def static_file(path):
+    """Map a URL path to a whitelisted file under frontend/ or assets/, or None. No listings, no escapes."""
+    if path=='/':path='/index.html'
+    parts=path[1:].split('/')
+    if not path.startswith('/') or any(not x or x.startswith('.') or any(c in x for c in ':\\\x00') for x in parts):return None
+    roots=[P/'dashboard/assets'] if parts[0]=='assets' else [UI,P/'dashboard/assets']
+    if parts[0]=='assets':parts=parts[1:]
+    for base in roots:
+        base=base.resolve();file=base.joinpath(*parts).resolve() if parts else base
+        if file.suffix.lower() in STATIC_TYPES and file.is_relative_to(base) and file.is_file():return file
+    return None
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         from urllib.parse import urlsplit
@@ -61,13 +73,12 @@ class Handler(BaseHTTPRequestHandler):
                 except (OSError,ConnectionError):pass
                 return
             elif path=='/api/state':
-                s=read();data=json.dumps({'stats':stats(s),'tasks':[{**{k:v for k,v in t.items() if k!='lease'},'ready':ready(s,t)} for t in s['tasks'].values()],'events':s['events'][-100:][::-1],'decisions':s['decisions'][-50:][::-1],'activity':telemetry(),'live':snapshot(),'policy':load(ENV),'tests':s['tests'],'findings':s['findings'],'changelog':[e for e in reversed(s['events']) if e['action'] in ('commit','complete','reopen','fix-planned','finding-verified','decision','settings-update')][:100],'commits':s['commits'],'backups':s['backups'],'environment':load(P/'runtime/environment-report.json') if (P/'runtime/environment-report.json').exists() else {},'token':TOKEN,'roster':roster(),'root':str(ROOT),'projects':registry.projects(ROOT),'version':(P/'VERSION').read_text().strip() if (P/'VERSION').exists() else '','maintenance':load(P/'runtime/maintenance.json') if (P/'runtime/maintenance.json').exists() else {},'logs':{'count':sum(1 for f in LOG.glob('*') if f.is_file()),'bytes':sum(f.stat().st_size for f in LOG.glob('*') if f.is_file())}},ensure_ascii=False).encode();mime='application/json'
-            elif path in ('/icon.svg','/logo.svg'):
-                data=(P/'dashboard/assets'/path[1:]).read_bytes();mime='image/svg+xml'
-            elif path in ('/','/app.js','/style.css'):
-                name={'/':'index.html','/app.js':'app.js','/style.css':'style.css'}[path];data=(UI/name).read_bytes();mime={'/':'text/html','/app.js':'text/javascript','/style.css':'text/css'}[path]
-            else:self.send_error(404);return
-            self.send_response(200);self.send_header('Content-Type',mime+'; charset=utf-8');self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");self.end_headers();self.wfile.write(data)
+                s=read();data=json.dumps({'stats':stats(s),'tasks':[{**{k:v for k,v in t.items() if k!='lease'},'ready':ready(s,t)} for t in s['tasks'].values()],'events':s['events'][-100:][::-1],'decisions':s['decisions'][-50:][::-1],'activity':telemetry(),'live':snapshot(),'policy':load(ENV),'tests':s['tests'],'findings':s['findings'],'changelog':[e for e in reversed(s['events']) if e['action'] in ('commit','complete','reopen','fix-planned','finding-verified','decision','settings-update')][:100],'commits':s['commits'],'backups':s['backups'],'environment':load(P/'runtime/environment-report.json') if (P/'runtime/environment-report.json').exists() else {},'token':TOKEN,'roster':roster(),'insights':insights.compute(s,load(ENV)),'root':str(ROOT),'projects':registry.projects(ROOT),'version':(P/'VERSION').read_text().strip() if (P/'VERSION').exists() else '','maintenance':load(P/'runtime/maintenance.json') if (P/'runtime/maintenance.json').exists() else {},'logs':{'count':sum(1 for f in LOG.glob('*') if f.is_file()),'bytes':sum(f.stat().st_size for f in LOG.glob('*') if f.is_file())}},ensure_ascii=False).encode();mime='application/json'
+            else:
+                file=static_file(path)
+                if file is None:self.send_error(404);return
+                data=file.read_bytes();mime=STATIC_TYPES[file.suffix.lower()]
+            self.send_response(200);self.send_header('Content-Type',mime if mime in ('image/png','font/woff2') else mime+'; charset=utf-8');self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");self.end_headers();self.wfile.write(data)
         except (OSError,ValueError,KeyError):self.send_error(500,'Project state unavailable')
     def do_POST(self):
         expected=f'http://127.0.0.1:{self.server.server_port}'
