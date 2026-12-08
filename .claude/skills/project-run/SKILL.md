@@ -1,0 +1,6 @@
+---
+name: project-run
+description: "Execute a validated plan autonomously, resume from task state, and dispatch safe parallel work."
+---
+
+Read runtime policy and commands.md. Run status, ready. Assign only disjoint ready tasks with explicit contracts and model tiers. Record actual agent IDs separately from claims; reserve slots for blockers and review, respect quota and depth even for nested agents. Parallelize across independent files, not maximum agents blindly. Worker claims, snapshots, implements, tests, submits. Run independent reviewer(s), record verdicts, complete only after gates. Prioritize user priorities and critical path. On failure reopen, fix and re-test up to retry policy; create blocker fix and attach dependency when needed. Continue ready independent work. If no runnable tasks, inspect blocked/review tasks and resolve or surface concrete blocker. Commit coherent batches using quality.py. Final integration tests, security, docs and Git verification; report untested items. No idle polling loops in Claude; use dashboard for progress. Do not repeatedly read full plans.

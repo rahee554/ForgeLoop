@@ -1,0 +1,91 @@
+"""Localhost dashboard, no third-party dependencies."""
+import argparse,json,os,socket,webbrowser,threading,secrets,subprocess,sys,time,hashlib
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"core"))
+from agent_manager import snapshot
+from project import P,ROOT,ENV,read,stats,load,atomic,ready,transaction,event,require
+TOKEN=secrets.token_urlsafe(32)
+UI=P/'dashboard/frontend'; LOG=P/'logs'
+def telemetry():
+    if not LOG.exists():return []
+    result=[]
+    for f in sorted(LOG.glob('activity-*.json'),reverse=True)[:150]:
+        try:result.append(load(f))
+        except (ValueError,OSError):pass
+    return result
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        from urllib.parse import urlsplit
+        host=self.headers.get('Host','');allowed={f'127.0.0.1:{self.server.server_port}',f'localhost:{self.server.server_port}'}
+        if host not in allowed:self.send_error(403);return
+        path=urlsplit(self.path).path
+        try:
+            if path=='/api/events':
+                self.send_response(200);self.send_header('Content-Type','text/event-stream');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();last=None
+                try:
+                    while True:
+                        files=[P/'project/plan.json',ENV,P/'runtime/state.db',P/'runtime/state.db-wal',P/'runtime/environment-report.json',P/'runtime/maintenance.json']
+                        def fingerprint(p):
+                            try:
+                                st=p.stat();return (st.st_mtime_ns,st.st_size)
+                            except FileNotFoundError:return (0,0)
+                        stamp=tuple(fingerprint(p) for p in files)
+                        if stamp!=last:self.wfile.write(b'data: changed\n\n');last=stamp
+                        else:self.wfile.write(b': heartbeat\n\n')
+                        self.wfile.flush();time.sleep(2)
+                except (OSError,ConnectionError):pass
+                return
+            elif path=='/api/state':
+                s=read();data=json.dumps({'stats':stats(s),'tasks':[{**{k:v for k,v in t.items() if k!='lease'},'ready':ready(s,t)} for t in s['tasks'].values()],'events':s['events'][-100:][::-1],'decisions':s['decisions'][-50:][::-1],'activity':telemetry(),'live':snapshot(),'policy':load(ENV),'tests':s['tests'],'findings':s['findings'],'changelog':[e for e in reversed(s['events']) if e['action'] in ('commit','complete','reopen','fix-planned','finding-verified','decision','settings-update')][:100],'commits':s['commits'],'backups':s['backups'],'environment':load(P/'runtime/environment-report.json') if (P/'runtime/environment-report.json').exists() else {},'token':TOKEN,'maintenance':load(P/'runtime/maintenance.json') if (P/'runtime/maintenance.json').exists() else {},'logs':{'count':sum(1 for f in LOG.glob('*') if f.is_file()),'bytes':sum(f.stat().st_size for f in LOG.glob('*') if f.is_file())}},ensure_ascii=False).encode();mime='application/json'
+            elif path=='/icon.svg':
+                data=(ROOT/'.forgeloop/dashboard/assets/icon.svg').read_bytes();mime='image/svg+xml'
+            elif path in ('/','/app.js','/style.css'):
+                name={'/':'index.html','/app.js':'app.js','/style.css':'style.css'}[path];data=(UI/name).read_bytes();mime={'/':'text/html','/app.js':'text/javascript','/style.css':'text/css'}[path]
+            else:self.send_error(404);return
+            self.send_response(200);self.send_header('Content-Type',mime+'; charset=utf-8');self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");self.end_headers();self.wfile.write(data)
+        except (OSError,ValueError,KeyError):self.send_error(500,'Project state unavailable')
+    def do_POST(self):
+        expected=f'http://127.0.0.1:{self.server.server_port}'
+        if self.headers.get('Host')!=expected.removeprefix('http://') or self.headers.get('Origin')!=expected or not secrets.compare_digest(self.headers.get('X-Project-Token',''),TOKEN):self.send_error(403);return
+        try:
+            require(self.headers.get('Content-Type')=='application/json','JSON required');n=int(self.headers.get('Content-Length',0));require(0<n<=8192,'Invalid length');x=json.loads(self.rfile.read(n))
+            if self.path=='/api/priority':
+                require(type(x['priority']) is int and 0<=x['priority']<=100,'Priority must be 0..100')
+                with transaction() as s:s['tasks'][x['id']]['priority']=x['priority'];event(s,'priority',x['id'],priority=x['priority'])
+            elif self.path=='/api/profile':
+                require(isinstance(x.get('name'),str) and 0<len(x['name'])<=200 and isinstance(x.get('scope'),str) and len(x['scope'])<=4000,'Invalid project profile')
+                with transaction() as s:
+                    s['project'].update(name=x['name'],scope=x['scope']);event(s,'profile-update')
+            elif self.path=='/api/settings':
+                with transaction() as s:
+                    e=load(ENV);l=e['limits'];require(type(x['total']) is int and 1<=x['total']<=100,'Total must be 1..100');require(all(type(x[m]) is int and 0<=x[m]<=100 for m in ('haiku','sonnet','opus')),'Invalid quota');require(sum(x[m] for m in ('haiku','sonnet','opus'))>=x['total'],'Model quotas must cover total');require(x['commit_mode'] in ('task','batch','manual'),'Invalid commit mode');require(type(x['retention_days']) is int and 1<=x['retention_days']<=365,'Invalid retention');require(type(x['depth']) is int and 1<=x['depth']<=3,'Invalid depth')
+                    l.update(total=x['total'],models={m:x[m] for m in ('haiku','sonnet','opus')},spawn_depth=x['depth']);e['git']['commit_mode']=x['commit_mode'];e['logs']['retention_days']=x['retention_days'];require(x['stray_mode'] in ('report','delete','off'),'Invalid cleaner mode');e['maintenance']['stray_mode']=x['stray_mode'];
+                    if 'build_preferred' in x:
+                        require(x['build_preferred'] in ('host','wsl','docker','vm','auto'),'Invalid build target');e['build']['preferred']=x['build_preferred']
+                        require(type(x['min_free_gib']) is int and 1<=x['min_free_gib']<=10000,'Invalid disk limit');e['build']['min_free_gib']=x['min_free_gib']
+                        require(type(x['rust_incremental']) is bool,'Invalid incremental setting');e['build']['rust_incremental']=x['rust_incremental']
+                        require(type(x['test_timeout']) is int and 10<=x['test_timeout']<=86400,'Invalid test timeout');e['testing']['timeout_seconds']=x['test_timeout']
+                        require(type(x['max_retries']) is int and 1<=x['max_retries']<=20,'Invalid retries');e['budget']['max_retries_per_task']=x['max_retries']
+                    atomic(ENV,e);event(s,'settings-update')
+            else:self.send_error(404);return
+            self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(b'{"ok":true}')
+        except (ValueError,TypeError,KeyError,OSError) as exc:self.send_error(400,str(exc))
+    def log_message(self,*args):pass
+if __name__=='__main__':
+    p=argparse.ArgumentParser();p.add_argument('--port',type=int);p.add_argument('--no-browser',action='store_true');a=p.parse_args();port=a.port if a.port is not None else load(ENV)['dashboard']['preferred_port']
+    try:server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
+    except OSError:server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+    url=f'http://127.0.0.1:{server.server_port}';atomic(P/'runtime/dashboard.json',{'url':url,'pid':os.getpid()});print('Project dashboard: '+url,flush=True)
+    def maintain_loop():
+        from maintenance import run
+        while True:
+            try:run()
+            except Exception as exc:print('Maintenance:',type(exc).__name__,file=sys.stderr)
+            threading.Event().wait(60)
+    threading.Thread(target=maintain_loop,daemon=True).start()
+    if not a.no_browser:threading.Timer(.25,lambda:webbrowser.open(url)).start()
+    try:server.serve_forever()
+    except KeyboardInterrupt:pass
+    finally:server.server_close()

@@ -1,0 +1,7 @@
+{
+  "name": "ForgeLoop",
+  "version": "0.2.0",
+  "state_schema": 1,
+  "engine": "claude-code",
+  "layout": 2
+}

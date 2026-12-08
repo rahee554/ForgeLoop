@@ -1,0 +1,10 @@
+runtime/
+logs/
+backups/
+archive/
+artifacts/
+**/__pycache__/
+*.pyc
+config/environment.local.json
+project/*.lock
+project/.tmp-*

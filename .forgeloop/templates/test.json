@@ -1,0 +1,1 @@
+{"id":"TEST-001","tasks":["IMPL-001"],"argv":["python","-m","unittest","discover"],"paths":["src/example.py","tests/test_example.py"],"required":true}

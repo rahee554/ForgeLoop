@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "revision": 1,
+  "project": {
+    "name": "Unconfigured project",
+    "scope": "",
+    "stack": [],
+    "onboarded": false
+  },
+  "tasks": {},
+  "events": [
+    {
+      "at": "2026-12-08T13:40:40.031715+00:00",
+      "action": "maintenance",
+      "task": null,
+      "deleted": 0,
+      "logs": 0
+    }
+  ],
+  "decisions": [],
+  "tests": {},
+  "commits": [],
+  "backups": {},
+  "findings": {}
+}

@@ -1,0 +1,5 @@
+# Testing project work
+
+Testing is part of every task, not a final checkbox. The test registry stores actual command arrays, associated task IDs, relevant file inputs, required status, last result, exit code, duration, log, timestamp and source fingerprint. Use existing stack tools; register tests with `.forgeloop/templates/test.json` and execute via `quality.py run TEST_ID`. Required failures/stale runs block completion and commit. Record manual checks and gaps honestly. Final integration test covers merged state, migration rollback, access control, real UI/mobile and performance as appropriate. Coverage is shown as inventory/untested tasks, not code coverage percentages unless measured by the project. Test logs may include sensitive output; keep local and redact at source.
+
+Run harness regression tests: `python -m unittest discover -s .forgeloop/tests -v` and `node --check .forgeloop/dashboard/app.js` (Node optional for syntax check). See docs/VERIFICATION.md for results from packaging.
