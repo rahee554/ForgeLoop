@@ -85,5 +85,7 @@ def main():
         shutil.rmtree(legacy)
         for p in retire:p.unlink()
         print('Legacy archive: '+str(archive.relative_to(dest)))
+    sys.path.insert(0,str(F/'core'));import harness
+    harness.record(dest,ROOT,[r for r in harness.managed(ROOT) if (dest/r).is_file() and harness.sha(dest/r)==harness.sha(ROOT/r)])
     print('Installed. Next: the AI runs project-onboard, which writes project-specific agents for needs the copied ones do not cover. Review Claude settings and run forgeloop.cmd doctor. Existing user files were not overwritten without a verified legacy match.');return 0
 if __name__=='__main__':raise SystemExit(main())

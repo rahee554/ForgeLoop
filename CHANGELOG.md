@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- Versioned installs: every project records where its ForgeLoop came from (`.forgeloop/source.json`) and a hash of each managed file (`.forgeloop/installed.json`).
+- Daily update check: runs in the background at session start, at most once a day. The session brief and the dashboard show when a newer version exists.
+- Safe updates: `update.py apply` replaces only the files the project has not edited. Edited files are kept and the new version is staged for review. Plan, config, settings and AGENTS.md are never overwritten, and settings are regenerated afterwards. `update.py adopt` records installs made before 0.5, recognising any past ForgeLoop version as unedited.
+- One port for every project: `forgeloop.cmd dashboard` opens the hub at http://127.0.0.1:8765/p/<project>/. The hub starts each project's own server on a private port when it is first opened, and proxies requests, including live updates, to it. Projects keep their own version, plan and token. Older dashboards still work behind the hub.
+- Project switcher: every page has a searchable switcher (Ctrl+K) showing each project's progress, version, mode and updates. It can start offline dashboards. The Workspace project table supports sorting, start, copy path and forget.
+
 ## 0.4.0
 
 - Fully autonomous mode: the owner grants permissions once (`autonomy.py request|grant`, `configure.py --mode autonomous`). After that nothing prompts. Ungranted actions are refused, not asked, and the agent records an owner-decision block and moves on. The Stop hook keeps the session working while ready or review tasks remain, with a no-progress guard.

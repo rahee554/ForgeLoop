@@ -5,6 +5,7 @@ import { derive } from './core/model.js';
 import { icon } from './components/icons.js';
 import { toast } from './components/toast.js';
 import { initDrawer, syncDrawer } from './components/drawer.js';
+import { initSwitcher, renderSwitcher } from './components/switcher.js';
 import { empty } from './components/ui.js';
 import overview from './pages/overview.js';
 import board from './pages/board.js';
@@ -55,10 +56,7 @@ function renderChrome() {
   const s = app.state;
   const project = s.stats.project || {};
   const name = project.onboarded ? project.name : 'ForgeLoop';
-  $('#project-name').textContent = name;
-  const root = $('#project-root');
-  root.textContent = s.root || '';
-  root.title = s.root || '';
+  renderSwitcher(s);
   $('#version').textContent = s.version ? `v${s.version}` : 'Project harness';
   document.title = `${PAGES.find((p) => p.id === app.route.page).label} · ${name} · ForgeLoop`;
   const nav = $('#nav');
@@ -70,8 +68,12 @@ function renderChrome() {
       n ? h('span', { class: ['nav-count', p.tone && `tone-${p.tone}`], 'aria-label': `${n} items` }, n) : null));
   })));
   if (focusedKey) nav.querySelector(`[data-key="${focusedKey}"]`)?.focus();
+  const mode = s.policy?.mode || 'standard';
+  const upd = s.update?.available ? s.update : null;
   $('#sidebar-foot').replaceChildren(
-    h('span', { class: 'pill' }, `${s.policy?.mode || 'standard'} mode`),
+    h('span', { class: ['pill', mode === 'autonomous' && 'pill-auto'] }, mode === 'autonomous' ? icon('bolt', { size: 12 }) : null, `${mode} mode`),
+    h('span', { class: 'row gap-s wrap' }, h('span', { class: 'muted small' }, s.version ? `ForgeLoop v${s.version}` : 'ForgeLoop'),
+      upd ? h('a', { class: 'pill pill-warn', href: href('overview'), title: `ForgeLoop ${upd.latest} is available` }, `update ${upd.latest}`) : null),
     h('span', { class: 'muted small' }, `Local only · ${location.host}`));
   renderLive();
 }
@@ -176,6 +178,7 @@ function init() {
   $('#nav').addEventListener('click', (e) => { if (e.target.closest('a')) setNav(false); });
   $('.skip').addEventListener('click', (e) => { e.preventDefault(); $('#content').focus(); });
 
+  initSwitcher({ post, toast });
   initDrawer(() => { if (app.route.task) location.hash = href(app.route.page); });
   window.addEventListener('hashchange', () => {
     app.route = parseRoute();

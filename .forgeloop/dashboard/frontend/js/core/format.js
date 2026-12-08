@@ -58,3 +58,9 @@ export function bytes(n) {
 
 export const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 export const shortId = (id, n = 8) => (id && id.length > n + 2 ? `${id.slice(0, n)}…` : id || '');
+
+/** Last two path segments, prefixed with an ellipsis when the path is longer: C:\a\b\c\d -> …/c/d */
+export function shortPath(path, keep = 2) {
+  const parts = String(path || '').split(/[\/]+/).filter(Boolean);
+  return parts.length > keep + 1 ? `…/${parts.slice(-keep).join('/')}` : String(path || '');
+}

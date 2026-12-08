@@ -7,6 +7,49 @@ import { history, runtimeOf, STATUS_LABEL } from '../core/model.js';
 import { ago, duration, plural } from '../core/format.js';
 
 const SEGMENTS = ['done', 'review', 'running', 'blocked', 'ready', 'waiting'];
+const UPDATE_DISMISS_KEY = 'forgeloop-update-dismissed';
+const UPDATE_CMD = 'python .forgeloop/scripts/update.py apply';
+
+function dismissedVersion() {
+  try { return localStorage.getItem(UPDATE_DISMISS_KEY); } catch { return null; }
+}
+
+async function checkUpdate(ctx, btn) {
+  btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
+  try {
+    const r = await ctx.post('/api/update/check', {});
+    if (r?.available) ctx.toast(`ForgeLoop ${r.latest} is available (you have ${r.current}).`, 'info');
+    else if (r?.latest || r?.current) ctx.toast(`ForgeLoop ${r.current || ''} is up to date.`.replace('  ', ' '), 'success');
+    else ctx.toast(r?.note || 'Update check finished without a result.', 'info');
+    ctx.refresh();
+  } catch (err) {
+    ctx.toast(`Update check failed: ${err.message}`, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+  }
+}
+
+/** Dismissible banner while a newer ForgeLoop exists; dismissal is remembered per version. */
+function updateBanner(s, ctx) {
+  const u = s.update || {};
+  if (!u.available || !u.latest || dismissedVersion() === u.latest) return null;
+  const check = h('button', { type: 'button', class: 'btn sm', 'data-key': 'update-check' }, icon('refresh', { size: 14 }), 'Check now');
+  check.addEventListener('click', () => checkUpdate(ctx, check));
+  return h('section', { class: 'banner banner-update', 'aria-labelledby': 'update-title' },
+    h('span', { class: 'banner-icon', 'aria-hidden': 'true' }, icon('bolt', { size: 18 })),
+    h('div', { class: 'banner-body' },
+      h('h3', { class: 'banner-title', id: 'update-title' }, `ForgeLoop ${u.latest} is available`),
+      h('p', { class: 'muted small' }, `This project runs ${u.current || s.version || 'an older version'}.${u.note ? ` ${u.note}` : ''} Update from the project root:`),
+      code(UPDATE_CMD, { label: 'Copy update command' })),
+    h('div', { class: 'banner-actions' }, check,
+      h('button', { type: 'button', class: 'icon-btn sm', 'aria-label': `Dismiss the ${u.latest} update notice`, title: 'Dismiss', onClick: () => {
+        try { localStorage.setItem(UPDATE_DISMISS_KEY, u.latest); } catch { /* storage may be blocked */ }
+        ctx.rerender();
+        document.getElementById('content')?.focus({ preventScroll: true });
+      } }, icon('x', { size: 15 }))));
+}
 
 function gettingStarted() {
   const step = (n, title, body) => h('li', { class: 'step' }, h('span', { class: 'step-n', 'aria-hidden': 'true' }, n),
@@ -110,10 +153,10 @@ export default function overview(ctx) {
   const hasTasks = s.tasks.length > 0;
   const head = pageHead('Overview', project.onboarded ? (project.scope || 'Project health at a glance') : 'Welcome to ForgeLoop');
   if (!hasTasks) {
-    return h('div', { class: 'page' }, head, h('div', { class: 'grid' },
+    return h('div', { class: 'page' }, head, updateBanner(s, ctx), h('div', { class: 'grid' },
       project.onboarded ? card('No tasks yet', empty('The plan is empty', 'Ask your agent to plan the task DAG: "Run the project-run workflow".', 'tasks'), { cls: 'span-2' }) : gettingStarted(),
       agentsCard(s, d), activityCard(s, ctx)));
   }
-  return h('div', { class: 'page' }, head,
+  return h('div', { class: 'page' }, head, updateBanner(s, ctx),
     h('div', { class: 'grid' }, progressCard(s, d), healthCard(s, ctx), criticalCard(s, ctx), agentsCard(s, d), phasesCard(s, d), activityCard(s, ctx)));
 }

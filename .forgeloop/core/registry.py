@@ -3,7 +3,7 @@
 Stored at ~/.forgeloop/projects.json (override with FORGELOOP_HOME). Each project keeps its
 own plan, state and dashboard port; the registry only stores root, name, URL and last-seen time.
 """
-import json, os, time, socket, tempfile
+import hashlib, json, os, time, socket, tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -60,6 +60,41 @@ def _listening(url, root=None):
         return False
 
 
+def _read(p):
+    try:
+        return json.loads(Path(p).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+
+
+def _meta(root):
+    """Cheap per-project facts read from small files only (never the plan): version, update, summary."""
+    r = Path(root, '.forgeloop')
+    try:
+        ver = (r / 'VERSION').read_text(encoding='utf-8').strip()
+    except OSError:
+        ver = ''
+    up = _read(r / 'runtime/update.json') or {}
+    env = _read(r / 'config/environment.json') or {}
+    return {'version': ver, 'update': up.get('latest') if up.get('available') else None, 'mode': env.get('mode'),
+            'summary': _read(r / 'runtime/summary.json')}
+
+
+def write_summary(root, data):
+    """Each dashboard publishes a tiny summary of its project for the other dashboards' project lists."""
+    p = Path(root, '.forgeloop/runtime/summary.json')
+    try:
+        if _read(p) != data:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            tmp = p.with_suffix('.tmp'); tmp.write_text(json.dumps(data), encoding='utf-8'); tmp.replace(p)
+    except OSError:
+        pass
+
+
+def known(root):
+    return str(Path(root).resolve()) in _load()
+
+
 def projects(current=None):
     out = []
     cur = str(Path(current).resolve()) if current else None
@@ -68,7 +103,8 @@ def projects(current=None):
         if not exists:
             continue  # folder gone (deleted or a temp test project); `projects.py --prune` removes it for good
         url = e.get('url')
-        out.append({'root': root, 'name': e.get('name') or Path(root).name, 'url': url,
+        meta = _meta(root)
+        out.append({**meta, 'key': hashlib.sha1(str(Path(root).resolve()).casefold().encode()).hexdigest()[:10], 'root': root, 'name': e.get('name') or Path(root).name, 'url': url,
                     'online': bool(url) and _listening(url, root), 'exists': exists,
                     'current': root == cur, 'seen': e.get('seen', 0)})
     out.sort(key=lambda x: (not x['current'], not x['online'], -x['seen']))

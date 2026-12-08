@@ -82,7 +82,9 @@ class Handler(BaseHTTPRequestHandler):
                 except (OSError,ConnectionError):pass
                 return
             elif path=='/api/state':
-                s=read();data=json.dumps({'stats':stats(s),'tasks':[{**{k:v for k,v in t.items() if k!='lease'},'ready':ready(s,t)} for t in s['tasks'].values()],'events':s['events'][-100:][::-1],'decisions':s['decisions'][-50:][::-1],'activity':telemetry(),'live':snapshot(),'policy':load(ENV),'tests':s['tests'],'findings':s['findings'],'changelog':[e for e in reversed(s['events']) if e['action'] in ('commit','complete','reopen','fix-planned','finding-verified','decision','settings-update')][:100],'commits':s['commits'],'backups':s['backups'],'environment':load(P/'runtime/environment-report.json') if (P/'runtime/environment-report.json').exists() else {},'token':TOKEN,'roster':roster(),'insights':insights.compute(s,load(ENV)),'root':str(ROOT),'projects':registry.projects(ROOT),'version':(P/'VERSION').read_text().strip() if (P/'VERSION').exists() else '','maintenance':load(P/'runtime/maintenance.json') if (P/'runtime/maintenance.json').exists() else {},'logs':{'count':sum(1 for f in LOG.glob('*') if f.is_file()),'bytes':sum(f.stat().st_size for f in LOG.glob('*') if f.is_file())}},ensure_ascii=False).encode();mime='application/json'
+                s=read();_st=stats(s);_ins=insights.compute(s,load(ENV))
+                registry.write_summary(ROOT,{'counts':_st['counts'],'progress':_ins.get('progress'),'warnings':len(_ins.get('warnings',[])),'onboarded':s['project'].get('onboarded'),'updated':time.time()})
+                data=json.dumps({'stats':stats(s),'tasks':[{**{k:v for k,v in t.items() if k!='lease'},'ready':ready(s,t)} for t in s['tasks'].values()],'events':s['events'][-100:][::-1],'decisions':s['decisions'][-50:][::-1],'activity':telemetry(),'live':snapshot(),'policy':load(ENV),'tests':s['tests'],'findings':s['findings'],'changelog':[e for e in reversed(s['events']) if e['action'] in ('commit','complete','reopen','fix-planned','finding-verified','decision','settings-update')][:100],'commits':s['commits'],'backups':s['backups'],'environment':load(P/'runtime/environment-report.json') if (P/'runtime/environment-report.json').exists() else {},'token':TOKEN,'roster':roster(),'insights':_ins,'update':load(P/'runtime/update.json') if (P/'runtime/update.json').exists() else {},'root':str(ROOT),'projects':registry.projects(ROOT),'version':(P/'VERSION').read_text().strip() if (P/'VERSION').exists() else '','maintenance':load(P/'runtime/maintenance.json') if (P/'runtime/maintenance.json').exists() else {},'logs':{'count':sum(1 for f in LOG.glob('*') if f.is_file()),'bytes':sum(f.stat().st_size for f in LOG.glob('*') if f.is_file())}},ensure_ascii=False).encode();mime='application/json'
             else:
                 file=static_file(path)
                 if file is None:self.send_error(404);return
@@ -94,6 +96,21 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Host')!=expected.removeprefix('http://') or self.headers.get('Origin')!=expected or not secrets.compare_digest(self.headers.get('X-Project-Token',''),TOKEN):self.send_error(403);return
         try:
             require(self.headers.get('Content-Type')=='application/json','JSON required');n=int(self.headers.get('Content-Length',0));require(0<n<=8192,'Invalid length');x=json.loads(self.rfile.read(n))
+            if self.path in ('/api/projects/open','/api/projects/forget','/api/update/check'):
+                if self.path=='/api/update/check':
+                    r=subprocess.run([sys.executable,str(P/'scripts/update.py'),'check','--force'],cwd=ROOT,capture_output=True,text=True,timeout=60);body=r.stdout.encode() or b'{}'
+                else:
+                    root=Path(str(x.get('root','')));require(registry.known(root) and (root/'.forgeloop/scripts/dashboard.py').is_file(),'Unknown project')
+                    if self.path.endswith('forget'):require(root.resolve()!=ROOT.resolve(),'Cannot forget the current project');registry.forget(root);body=b'{"ok":true}'
+                    else:
+                        flags=getattr(subprocess,'CREATE_NO_WINDOW',0)|getattr(subprocess,'DETACHED_PROCESS',0)
+                        subprocess.Popen([sys.executable,str(root/'.forgeloop/scripts/dashboard.py'),'--no-browser'],cwd=root,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=flags,start_new_session=os.name!='nt')
+                        url=None
+                        for _ in range(40):
+                            time.sleep(0.25);e=[p for p in registry.projects(ROOT) if Path(p['root']).resolve()==root.resolve()]
+                            if e and e[0]['online']:url=e[0]['url'];break
+                        require(url,'Dashboard did not start');body=json.dumps({'url':url}).encode()
+                self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
             if self.path=='/api/priority':
                 require(type(x['priority']) is int and 0<=x['priority']<=100,'Priority must be 0..100')
                 with transaction() as s:s['tasks'][x['id']]['priority']=x['priority'];event(s,'priority',x['id'],priority=x['priority'])

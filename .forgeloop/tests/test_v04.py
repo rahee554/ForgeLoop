@@ -90,6 +90,63 @@ class V04(unittest.TestCase):
         finally:
             for pr in procs: pr.terminate(); pr.wait(10); pr.stdout.close(); pr.stderr.close()
 
+    def test_update_keeps_edits_and_applies_the_rest(self):
+        import shutil
+        info = json.loads((self.root / '.forgeloop/source.json').read_text())
+        self.assertEqual(Path(info['source']).resolve(), ROOT.resolve())
+        self.assertIn('.forgeloop/scripts/answer.py', json.loads((self.root / '.forgeloop/installed.json').read_text())['files'])
+        # a newer source: copy of ROOT's harness with a bumped version and two changed files
+        src = Path(self.tmp.name) / 'src'
+        for d in ('.forgeloop', '.claude'):
+            shutil.copytree(ROOT / d, src / d, ignore=shutil.ignore_patterns('runtime', 'logs', 'archive', 'backups', '__pycache__'))
+        shutil.copy2(ROOT / 'AGENTS.md', src / 'AGENTS.md'); shutil.copy2(ROOT / 'forgeloop.cmd', src / 'forgeloop.cmd')
+        (src / '.forgeloop/VERSION').write_text('99.0.0\n')
+        for rel in ('.forgeloop/docs/protocols/git.md', '.forgeloop/docs/protocols/plan.md'):
+            (src / rel).write_text((src / rel).read_text(encoding='utf-8') + '\nnew upstream line\n', encoding='utf-8')
+        mine = self.root / '.forgeloop/docs/protocols/plan.md'
+        mine.write_text(mine.read_text(encoding='utf-8') + '\nproject edit\n', encoding='utf-8')
+        chk = json.loads(self.sh('.forgeloop/scripts/update.py', 'check', '--from', str(src)))
+        self.assertTrue(chk['available']); self.assertEqual(chk['latest'], '99.0.0')
+        out = json.loads(self.sh('.forgeloop/scripts/update.py', 'apply', '--from', str(src)))
+        self.assertIn('.forgeloop/docs/protocols/git.md', out['updated'])
+        self.assertIn('.forgeloop/docs/protocols/plan.md', out['kept_edited'])
+        self.assertIn('project edit', mine.read_text(encoding='utf-8'))
+        self.assertTrue((self.root / '.forgeloop/runtime/update/.forgeloop/docs/protocols/plan.md').is_file())
+        self.assertEqual((self.root / '.forgeloop/VERSION').read_text().strip(), '99.0.0')
+        self.assertTrue(out['settings_regenerated'])
+        self.assertFalse(json.loads(self.sh('.forgeloop/scripts/update.py', 'check', '--force'))['available'])
+
+    def test_hub_serves_every_project_on_one_port(self):
+        import socket, urllib.request, hashlib
+        other = Path(self.tmp.name) / 'q'; other.mkdir()
+        self.sh('.forgeloop/scripts/install.py', str(other), '--apply', cwd=ROOT)
+        s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
+        for root in (self.root, other):  # register both, as `dashboard.py` would
+            subprocess.run([sys.executable, '-c', 'import sys;sys.path[:0]=[".forgeloop/core"];import registry;registry.register(".", "p")'], cwd=root, env=self.env, check=True)
+        hub = subprocess.Popen([sys.executable, str(self.root / '.forgeloop/dashboard/hub.py'), '--port', str(port), '--no-browser'], cwd=self.root,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
+        try:
+            hub.stdout.readline()
+            base = f'http://127.0.0.1:{port}'
+            for root in (self.root, other):
+                key = hashlib.sha1(str(root.resolve()).casefold().encode()).hexdigest()[:10]
+                st = json.loads(urllib.request.urlopen(f'{base}/p/{key}/api/state', timeout=30).read())
+                self.assertEqual(Path(st['root']).resolve(), root.resolve())
+                html = urllib.request.urlopen(f'{base}/p/{key}/', timeout=10).read().decode()
+                self.assertIn('<html', html.lower())
+                req = urllib.request.Request(f'{base}/p/{key}/api/profile', method='POST', data=json.dumps({'name': 'Renamed ' + root.name, 'scope': 's'}).encode(),
+                                             headers={'Content-Type': 'application/json', 'Origin': base, 'X-Project-Token': st['token']})
+                self.assertEqual(urllib.request.urlopen(req, timeout=10).status, 200)
+            listed = json.loads(urllib.request.urlopen(base + '/hub/projects', timeout=10).read())
+            self.assertEqual(len([x for x in listed if x['online']]), 2)
+        finally:
+            hub.terminate(); hub.wait(10); hub.stdout.close(); hub.stderr.close()
+            for root in (self.root, other):
+                info = root / '.forgeloop/runtime/dashboard.json'
+                if info.exists():
+                    pid = json.loads(info.read_text())['pid']
+                    subprocess.run(['taskkill', '/PID', str(pid), '/F'] if os.name == 'nt' else ['kill', str(pid)], capture_output=True)
+
     def test_migrate_import_relaxes_done_on_unfinished(self):
         f = self.root / 'm.json'
         f.write_text(json.dumps({'tasks': [
