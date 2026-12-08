@@ -20,8 +20,14 @@ def key_of(root):
     return hashlib.sha1(str(Path(root).resolve()).casefold().encode()).hexdigest()[:10]
 
 
-def find(key):
-    for p in registry.projects():
+_cache = {'at': 0, 'items': []}
+
+
+def find(key, fresh=False):
+    """Registry lookup, cached for 3 s: a page load fetches ~30 files and must not re-probe every project each time."""
+    if fresh or time.time() - _cache['at'] > 3:
+        _cache.update(at=time.time(), items=registry.projects())
+    for p in _cache['items']:
         if key_of(p['root']) == key:
             return p
     return None
@@ -32,7 +38,7 @@ def ensure(p):
     if p['online'] and p.get('url'):
         return p['url']
     with _start_lock:
-        cur = find(key_of(p['root']))
+        cur = find(key_of(p['root']), fresh=True)
         if cur and cur['online']:
             return cur['url']
         root = Path(p['root'])
@@ -42,7 +48,7 @@ def ensure(p):
                          cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags, start_new_session=os.name != 'nt')
         for _ in range(60):
             time.sleep(0.25)
-            cur = find(key_of(p['root']))
+            cur = find(key_of(p['root']), fresh=True)
             if cur and cur['online']:
                 return cur['url']
     raise OSError('project dashboard did not start')

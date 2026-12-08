@@ -7,6 +7,8 @@ The owner grants permissions once; after that agents never ask questions and wor
 2. Grant: `python .forgeloop/scripts/autonomy.py grant edit shell agents web git-commit install containers` (or `--all`).
 3. `python .forgeloop/scripts/configure.py --mode autonomous --apply`, then start a new session.
 
+Run unattended: click **Start working** on the dashboard or run `python .forgeloop/scripts/runner.py start`. The runner keeps starting headless sessions (Claude Code or Codex) while work remains. It pauses after two sessions without plan progress, and stops when only owner-blocked work is left. Resolve owner blockers on the dashboard's Blockers page.
+
 Revoke with `autonomy.py revoke NAME`; leave with `configure.py --mode standard --apply`.
 
 ## What it does
@@ -20,6 +22,6 @@ Revoke with `autonomy.py revoke NAME`; leave with `configure.py --mode standard 
 
 ## Agent rules
 1. **Never ask the owner a question.** Choose the option that best matches scope and existing code. Record it with `project.py decision "..."` and continue.
-2. **A refused action or owner-only need** becomes `project.py block ID LEASE "reason" --kind owner-decision` (or `credentials`/`external`). Then take the next ready task.
+2. **A refused action or owner-only need:** record a question with options and a recommendation (`project.py ask`), and block the task with `--kind owner-decision` (or `credentials` or `external`). Then take the next ready task. See [execution.md](execution.md) step 4.
 3. **Missing work** becomes a task you add, delegate or do, then you resume (see [execution.md](execution.md)).
 4. **Stop only when** every task is done, cancelled or blocked on the owner. End with one report: what was done, what was tested, and what needs the owner.

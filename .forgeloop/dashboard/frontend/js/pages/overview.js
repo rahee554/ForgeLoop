@@ -5,6 +5,7 @@ import { taskRef, runtimeChip } from '../components/badges.js';
 import { pageHead, card, empty, ring, stat, meter, code, linkButton } from '../components/ui.js';
 import { history, runtimeOf, STATUS_LABEL } from '../core/model.js';
 import { ago, duration, plural } from '../core/format.js';
+import { runStrip } from './action-center.js';
 
 const SEGMENTS = ['done', 'review', 'running', 'blocked', 'ready', 'waiting'];
 const UPDATE_DISMISS_KEY = 'forgeloop-update-dismissed';
@@ -80,7 +81,7 @@ function progressCard(s, d) {
         stat('Ready', s.stats.ready, { tone: 'ready', href: '#/board', hint: 'claimable now' }),
         stat('Running', counts.running, { tone: 'running', href: '#/board' }),
         stat('In review', counts.review, { tone: 'review', href: '#/board' }),
-        stat('Blocked', counts.blocked, { tone: counts.blocked ? 'blocked' : '', href: '#/board' }),
+        stat('Blocked', counts.blocked, { tone: counts.blocked ? 'blocked' : '', href: '#/blockers' }),
         stat('Waiting', s.stats.waiting, { href: '#/board', hint: 'on dependencies' })),
       bar,
       h('ul', { class: 'legend' }, SEGMENTS.map((k) => h('li', {}, h('span', { class: `dot st-${k}`, 'aria-hidden': 'true' }), `${STATUS_LABEL[k]} ${counts[k] || 0}`))))),
@@ -153,10 +154,10 @@ export default function overview(ctx) {
   const hasTasks = s.tasks.length > 0;
   const head = pageHead('Overview', project.onboarded ? (project.scope || 'Project health at a glance') : 'Welcome to ForgeLoop');
   if (!hasTasks) {
-    return h('div', { class: 'page' }, head, updateBanner(s, ctx), h('div', { class: 'grid' },
+    return h('div', { class: 'page' }, head, runStrip(ctx), updateBanner(s, ctx), h('div', { class: 'grid' },
       project.onboarded ? card('No tasks yet', empty('The plan is empty', 'Ask your agent to plan the task DAG: "Run the project-run workflow".', 'tasks'), { cls: 'span-2' }) : gettingStarted(),
       agentsCard(s, d), activityCard(s, ctx)));
   }
-  return h('div', { class: 'page' }, head, updateBanner(s, ctx),
+  return h('div', { class: 'page' }, head, runStrip(ctx), updateBanner(s, ctx),
     h('div', { class: 'grid' }, progressCard(s, d), healthCard(s, ctx), criticalCard(s, ctx), agentsCard(s, d), phasesCard(s, d), activityCard(s, ctx)));
 }

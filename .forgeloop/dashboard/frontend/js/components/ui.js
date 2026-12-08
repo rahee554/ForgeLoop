@@ -79,7 +79,10 @@ export function searchInput(value, onInput, placeholder = 'Search', key = 'searc
     type: 'search', class: 'input', value: value || '', placeholder, 'aria-label': placeholder,
     'data-search': '', 'data-key': key, autocomplete: 'off', spellcheck: 'false',
   });
-  input.addEventListener('input', () => onInput(input.value));
+  // Debounced: filtering 600+ tasks on every keystroke makes typing lag.
+  let timer = 0;
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => onInput(input.value), 160); });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(timer); onInput(input.value); } });
   return h('label', { class: 'search' }, icon('search', { size: 16 }), input, h('kbd', { class: 'kbd', 'aria-hidden': 'true' }, '/'));
 }
 

@@ -19,6 +19,12 @@ When a task depends on work that does not exist yet, that missing work is **your
    - Check `answer.py policy` and the decision log first. Most "decisions" are already answered.
    - If not, pick the safest **reversible** default and record it with `project.py decision "default X because Y; revisit if Z"`. Continue.
    - Stop only for choices that are irreversible, cost money, touch production or security policy, or contradict the user's stated scope. Even then, do all the other ready work first.
+   - For those, ask the owner once, in a structured way:
+     ```
+     project.py ask "Question?" --option "A" --option "B" --option "C" --option "D" --recommend 0 --task ID[,ID] --context "trade-offs"
+     project.py block ID LEASE "waiting on Q-NNNN" --kind owner-decision
+     ```
+     Give 2 to 4 concrete options, mark the best one with `--recommend`, and put the trade-offs in `--context`. The dashboard always adds "Other" so the owner can write their own answer. Then continue with other work. The owner answers on the dashboard's **Owner decisions** page. The answer is stored as an owner decision, linked to the question and tasks, and the tasks are unblocked automatically. Never ask in chat.
 
 ## When "not launched" is acceptable
 A task may stay unlaunched only with a concrete, recorded reason that no agent can resolve:

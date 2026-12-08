@@ -7,13 +7,23 @@ export const inHub = BASE !== '';
 /** Where to open another project: its hub path when served by the hub, else its own server. */
 export const projectHref = (p) => (inHub && p.key ? `/p/${p.key}/` : p.url);
 
+let lastSig = '';
+
+/**
+ * Fetch /api/state. `changed` is false when the payload matches the previous one, ignoring the
+ * registry's per-request "updated" stamps, so callers can skip re-rendering 600+ tasks for nothing.
+ */
 export async function fetchState() {
   // A hung request must fail so the poll loop can retry instead of waiting forever.
   const res = await fetch(BASE + '/api/state', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
   if (!res.ok) throw new Error(`Dashboard API returned HTTP ${res.status}`);
-  const state = await res.json();
+  const text = await res.text();
+  const sig = text.replace(/"updated":\s*-?\d+(?:\.\d+)?/g, '');
+  const changed = sig !== lastSig;
+  lastSig = sig;
+  const state = JSON.parse(text);
   token = state.token || '';
-  return state;
+  return { state, changed };
 }
 
 function serverMessage(body) {
@@ -29,7 +39,11 @@ export async function post(path, body) {
     headers: { 'Content-Type': 'application/json', 'X-Project-Token': token },
     body: JSON.stringify(body),
   });
-  if (res.ok) return res.json();
+  if (res.ok) {
+    // Endpoints answer with a CLI's stdout; treat non-JSON output as a plain success message.
+    const text = await res.text();
+    try { return text ? JSON.parse(text) : { ok: true }; } catch { return { ok: true, message: text.trim() }; }
+  }
   if (res.status === 403) {
     throw new Error(`Request refused. Open the dashboard at http://127.0.0.1:${location.port} and reload to edit.`);
   }

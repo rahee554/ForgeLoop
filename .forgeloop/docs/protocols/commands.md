@@ -19,7 +19,9 @@ All commands from repository root; `P=python .forgeloop/scripts/project.py`, `Q=
 | commit | Q commit ID[,ID] "type: meaningful message" |
 | maintenance | python .forgeloop/scripts/maintenance.py; Q clean-logs [--apply]; Q cleanup-backups |
 | cleaner | python .forgeloop/scripts/clean-stray.py [--delete] |
+| owner questions | P ask "Q?" --option A --option B [--option C --option D] --recommend 0 (2-4 options; dashboard adds "Other") --task ID --context "..."; P answer Q-0001 --choice 1 --text "..." (dashboard: Owner decisions); P withdraw Q-0001 "reason"; P decision "text" [--task ID] [--by owner] |
 | autonomy | python .forgeloop/scripts/autonomy.py request / grant NAME... [--all] / revoke NAME / status; then configure.py --mode autonomous --apply |
+| runner | python .forgeloop/scripts/runner.py start [--runtime claude/codex] [--focus ID,ID] / stop / status (autonomous mode only; also on the dashboard) |
 | update | python .forgeloop/scripts/update.py check [--force] / apply [--from PATH] [--dry-run] / adopt --from PATH |
 | config | python .forgeloop/scripts/configure.py --mode standard --total 8 --haiku 4 --sonnet 3 --opus 1 --apply |
 

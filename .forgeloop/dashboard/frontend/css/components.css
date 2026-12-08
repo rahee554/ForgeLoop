@@ -111,7 +111,7 @@
   border-radius: 5px; background: var(--surface-2); color: var(--accent-text); font-size: var(--fs-sm); line-height: 21px; min-width: 0;
 }
 .task-ref:hover { border-color: var(--accent); background: var(--accent-soft); }
-.task-ref .mono { font-size: 12px; font-weight: 600; }
+.task-ref .mono { font-size: 12px; font-weight: 600; white-space: nowrap; }
 .task-ref-title { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Live status pill */
@@ -347,4 +347,55 @@ details.json pre { padding: 0 12px 12px; max-height: 420px; overflow: auto; font
   .banner { flex-wrap: wrap; }
   .banner-actions { width: 100%; justify-content: flex-end; order: 3; }
   .switcher-ver { display: none; }
+}
+
+/* Owner actions: danger button, busy state, counts, blocker kinds */
+.btn-danger { background: var(--danger-bg); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); color: var(--danger); }
+.btn-danger:hover { background: color-mix(in srgb, var(--danger-bg) 70%, var(--danger) 12%); }
+.btn[aria-busy="true"] { position: relative; color: transparent !important; }
+.btn[aria-busy="true"]::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid var(--muted); border-right-color: transparent; animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.btn .count { margin-left: 2px; }
+.count-danger { background: var(--danger-bg); color: var(--danger); }
+.kind-owner-decision, .kind-question { background: var(--m-opus-bg); color: var(--m-opus-fg); }
+.kind-credentials { background: var(--danger-bg); color: var(--danger); }
+.kind-external { background: var(--warn-bg); color: var(--warn); }
+.kind-capacity { background: var(--m-haiku-bg); color: var(--m-haiku-fg); }
+.kind-dependency { background: var(--m-sonnet-bg); color: var(--m-sonnet-fg); }
+.by-owner { background: var(--m-opus-bg); color: var(--m-opus-fg); }
+.by-agent { background: var(--m-sonnet-bg); color: var(--m-sonnet-fg); }
+.req { color: var(--danger); }
+
+/* Modal form (resolve blocker, record decision) */
+.modal {
+  width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--border);
+  border-radius: var(--r-lg); background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg);
+}
+.modal[open] { animation: toast-in .18s var(--ease); }
+.modal::backdrop { background: var(--scrim); }
+.modal-form { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-5); }
+.modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
+.modal-title { font-size: var(--fs-lg); font-weight: 680; }
+.modal-intro { display: flex; flex-direction: column; gap: var(--sp-2); }
+.modal-task { font-weight: 600; }
+.modal-reason { font-size: var(--fs-sm); color: var(--text-2); overflow-wrap: anywhere; }
+.modal-note { align-items: flex-start; }
+.modal-note .icon { margin-top: 2px; }
+.modal .field label { font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
+.modal .field .input { width: 100%; }
+.modal-actions { justify-content: flex-end; }
+
+/* Drawer owner actions */
+.d-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r); background: var(--surface-2); }
+.d-actions-blocked { justify-content: space-between; border-color: color-mix(in srgb, var(--st-blocked) 35%, var(--border)); background: var(--st-blocked-bg); }
+.d-actions-blocked .stack-xs { flex: 1 1 240px; min-width: 0; align-items: flex-start; }
+.d-actions-blocked p { overflow-wrap: anywhere; }
+
+@media (max-width: 560px) {
+  .modal { width: 100vw; max-width: 100vw; max-height: 100dvh; margin: auto 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0; }
+  .modal-form { padding: var(--sp-4); }
+  .modal-actions .btn { flex: 1 1 0; }
 }

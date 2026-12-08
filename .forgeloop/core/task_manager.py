@@ -23,10 +23,10 @@ def atomic(p, data):
 def require(ok,msg):
     if not ok: raise ValueError(msg)
 
-def initial(): return {'version':1,'revision':0,'project':{'name':'Unconfigured project','scope':'','stack':[],'onboarded':False},'tasks':{},'events':[],'decisions':[],'tests':{},'commits':[],'backups':{},'findings':{}}
+def initial(): return {'version':1,'revision':0,'project':{'name':'Unconfigured project','scope':'','stack':[],'onboarded':False},'tasks':{},'events':[],'decisions':[],'questions':{},'tests':{},'commits':[],'backups':{},'findings':{}}
 def read():
     s=load(STATE) if STATE.exists() else initial()
-    for key in ('tests','commits','backups','findings'):s.setdefault(key,initial()[key])
+    for key in ('tests','commits','backups','findings','questions'):s.setdefault(key,initial()[key])
     for t in s['tasks'].values():t.setdefault('priority',50)
     return s
 @contextlib.contextmanager
@@ -131,7 +131,9 @@ def main():
         a=sub.add_parser(n)
         for x in args:a.add_argument(x)
         return a
-    cmd('priority','id','value');cmd('status');cmd('ready');cmd('scan');cmd('validate');cmd('list');cmd('show','id');cmd('onboard','file');cmd('import','file');mi=cmd('migrate-import','file');mi.add_argument('--approved',action='store_true');cmd('decision','text');cmd('claim','id','owner');cmd('release','id','lease','reason');cmd('submit','id','lease','evidence');cmd('review','id','reviewer','verdict','evidence');cmd('complete','id');b=cmd('block','id','lease','reason');b.add_argument('--kind',choices=BLOCK_KINDS,default='dependency');b.add_argument('--fix',help='existing task that resolves a dependency block');cmd('unblock','id','reason');cmd('recover','id','reason');cmd('attach-dep','id','dependency');cmd('reopen','id','reason');cmd('cancel','id','reason')
+    cmd('priority','id','value');cmd('status');cmd('ready');cmd('scan');cmd('validate');cmd('list');cmd('show','id');cmd('onboard','file');cmd('import','file');mi=cmd('migrate-import','file');mi.add_argument('--approved',action='store_true');q=cmd('ask','question');q.add_argument('--option',action='append',help='repeat for each option');q.add_argument('--recommend',type=int,help='index of the recommended option');q.add_argument('--task',help='comma-separated task IDs waiting on it');q.add_argument('--context',help='why it matters, trade-offs');q.add_argument('--by',default='agent')
+    an=cmd('answer','id');an.add_argument('--choice',type=int);an.add_argument('--text');an.add_argument('--by',default='owner');cmd('withdraw','id','reason')
+    dc=cmd('decision','text');dc.add_argument('--task',help='comma-separated task IDs it answers');dc.add_argument('--by',default='agent',help='owner or agent');dc.add_argument('--topic');cmd('claim','id','owner');cmd('release','id','lease','reason');cmd('submit','id','lease','evidence');cmd('review','id','reviewer','verdict','evidence');cmd('complete','id');b=cmd('block','id','lease','reason');b.add_argument('--kind',choices=BLOCK_KINDS,default='dependency');b.add_argument('--fix',help='existing task that resolves a dependency block');cmd('unblock','id','reason');cmd('recover','id','reason');cmd('attach-dep','id','dependency');cmd('reopen','id','reason');cmd('cancel','id','reason')
     a=p.parse_args(); c=a.cmd
     if c=='scan':result=scan()
     elif c in ('status','ready','list','show','validate'):
@@ -183,7 +185,40 @@ def main():
                 for d in doc.get('decisions',[]):
                     require(isinstance(d,dict) and str(d.get('text','')).strip(),'Invalid decision');s['decisions'].append({'at':d.get('at') or now(),'text':d['text'][:2000]})
                 event(s,c,count=len(xs),duplicates=len(dups),findings=len(doc.get('findings',[])),decisions=len(doc.get('decisions',[])));result.update(count=len(xs),duplicates=dups,findings=len(doc.get('findings',[])),decisions=len(doc.get('decisions',[])))
-            elif c=='decision':s['decisions'].append({'at':now(),'text':a.text});event(s,c)
+            elif c=='ask':
+                # An owner question with options; agents block the linked tasks (--kind owner-decision) and carry on.
+                tids=[x.strip() for x in (a.task or '').split(',') if x.strip()];require(all(x in ts for x in tids),'Unknown task in --task')
+                opts=[o.strip() for o in (a.option or []) if o.strip()];require(len(a.question.strip())>=5,'Question too short')
+                require(2<=len(opts)<=4,'Give 2 to 4 --option choices (the dashboard always adds "Other" for a free-text answer)');require(a.recommend is not None and 0<=a.recommend<len(opts),'--recommend must index one of the options')
+                qs=s['questions'];qid=f"Q-{len(qs)+1:04d}"
+                qs[qid]={'id':qid,'question':a.question.strip()[:2000],'options':[o[:500] for o in opts],'recommended':a.recommend,'context':(a.context or '')[:4000],
+                         'tasks':tids,'asked_by':a.by,'asked_at':now(),'status':'open'}
+                event(s,'question',tasks=tids,question=qid);result['question']=qs[qid]
+            elif c=='answer':
+                q=s['questions'].get(a.id);require(q,'Unknown question');require(q['status']=='open','Question already '+q['status'])
+                require(a.choice is None or 0<=a.choice<len(q['options']),'--choice must index an option')
+                text=(a.text or '').strip();chosen=q['options'][a.choice] if a.choice is not None else None
+                require(chosen or len(text)>=2,'Choose an option or write an answer')
+                answer=(chosen or '')+(('; ' if chosen else '')+text if text else '')
+                q.update(status='answered',answer={'choice':a.choice,'text':text,'value':answer,'at':now(),'by':a.by})
+                s['decisions'].append({'at':now(),'text':f"{q['question']} Answer: {answer}",'by':a.by,'tasks':q['tasks'],'question':q['id']})
+                unblocked=[]
+                for tid in q['tasks']:
+                    tk=ts[tid]
+                    if tk['status']=='blocked' and all(b.get('resolved') or b.get('kind') in ('owner-decision',None) for b in tk['blockers']):
+                        for b in tk['blockers']:
+                            if not b.get('resolved'):b.update(resolved=True,resolution=f"Answered {q['id']}: {answer}"[:2000])
+                        tk.update(status='planned',owner=None,updated=now());unblocked.append(tid)
+                event(s,'answer',question=q['id'],unblocked=unblocked);result.update(question=q,unblocked=unblocked)
+            elif c=='withdraw':
+                q=s['questions'].get(a.id);require(q and q['status']=='open','No open question '+a.id);q.update(status='withdrawn',withdrawn={'at':now(),'reason':a.reason});event(s,'withdraw',question=a.id)
+            elif c=='decision':
+                tids=[x.strip() for x in (a.task or '').split(',') if x.strip()];require(all(x in ts for x in tids),'Unknown task in --task')
+                require(a.by in ('owner','agent'),'--by must be owner or agent')
+                d={'at':now(),'text':a.text,'by':a.by}
+                if tids:d['tasks']=tids
+                if a.topic:d['topic']=a.topic[:200]
+                s['decisions'].append(d);event(s,c,by=a.by,tasks=tids);result['decision']=d
             else:
                 t=ts[a.id];status=t['status'];t['updated']=now()
                 if c=='priority':
@@ -210,7 +245,7 @@ def main():
                     from quality import assert_test_gate
                     assert_test_gate(s,t);t['status']='done';t['finished_at']=now()
                 elif c=='unblock':
-                    require(status=='blocked','Not blocked');require(all(ts[d]['status']=='done' for d in t['deps']),'Dependencies unfinished');
+                    require(status=='blocked','Not blocked');require(not any(b.get('kind','dependency')=='dependency' and not b.get('resolved') for b in t['blockers']) or all(ts[d]['status']=='done' for d in t['deps']),'Dependencies unfinished');
                     for b in t['blockers']:b.update(resolved=True,resolution=a.reason)
                     t.update(status='planned',owner=None)
                 elif c=='recover':require(status=='running','Not running');t.update(status='planned',lease=None,owner=None)

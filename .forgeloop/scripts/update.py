@@ -64,13 +64,16 @@ def apply(src, dry):
     srcp = Path(src or info.get('source') or '')
     if not (srcp / '.forgeloop/VERSION').is_file() or srcp.resolve() == ROOT.resolve():
         sys.exit('Need a local ForgeLoop source: update.py apply --from PATH (clone or pull the ForgeLoop repo first)')
-    base = (harness.load_json(ROOT / '.forgeloop/installed.json') or {}).get('files')
+    rec = harness.load_json(ROOT / '.forgeloop/installed.json') or {}
+    base = rec.get('files'); declined = set(rec.get('declined', []))
     if base is None:
         sys.exit('No install record: run update.py adopt --from PATH once, then apply')
     agents, skills = selection()
     # New core skills/agents shipped by the source are added only if they belong to the catalog core group.
     cat = harness.load_json(srcp / '.forgeloop/templates/catalog.json') or {}
-    agents |= set(cat.get('agents', {}).get('core', [])); skills |= set(cat.get('skills', {}).get('core', []))
+    agents |= {a for a in cat.get('agents', {}).get('core', []) if 'agents/' + a not in declined}
+    skills |= {s for s in cat.get('skills', {}).get('core', []) if 'skills/' + s not in declined}
+    before = harness.version(ROOT)
     updated, added, kept, same, staged_agents = [], [], [], [], []
     for rel in harness.managed(srcp, agents, skills):
         s, d = srcp / rel, ROOT / rel
@@ -91,7 +94,7 @@ def apply(src, dry):
         if not dry:
             d.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(s, d)
     removed_upstream = [r for r in base if not (srcp / r).exists() and r not in harness.PROJECT_OWNED and (ROOT / r).is_file()]
-    out = {'dry_run': dry, 'from': harness.version(ROOT), 'to': harness.version(srcp), 'updated': updated, 'added': added,
+    out = {'dry_run': dry, 'from': before, 'to': harness.version(srcp), 'updated': updated, 'added': added,
            'kept_edited': kept, 'staged_for_review': str(STAGE.relative_to(ROOT)) if (kept or staged_agents) else None,
            'agents_md_merge': staged_agents, 'removed_upstream_left_in_place': removed_upstream, 'unchanged': len(same)}
     if not dry:

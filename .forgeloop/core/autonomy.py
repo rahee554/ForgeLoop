@@ -72,7 +72,9 @@ def request_text(env, tags):
     lines += ['', 'Never granted, always refused: force push, push to main, merge, tag, release or publish, hard reset,',
               'sudo, deleting outside the project, reading .env or key files, production changes.', '',
               'Grant: `python .forgeloop/scripts/autonomy.py grant edit shell agents web git-commit ...` or `grant --all`.',
-              'Then: `python .forgeloop/scripts/configure.py --mode autonomous --apply` and start a new session.']
+              'Then: `python .forgeloop/scripts/configure.py --mode autonomous --apply` and start a new session.',
+              'For unattended runs with Claude Code: open a terminal in the project once, run `claude` and accept the trust dialog;',
+              'until then Claude Code ignores the project permissions and the runner refuses to start.']
     return '\n'.join(lines) + '\n', need
 
 

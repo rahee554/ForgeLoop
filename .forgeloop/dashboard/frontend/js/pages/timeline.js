@@ -32,7 +32,14 @@ export default function timeline(ctx) {
       requestAnimationFrame(() => { const wrap = document.querySelector('.gantt-wrap'); if (wrap) wrap.scrollLeft = Math.max(0, chart.nowX - wrap.clientWidth * 0.55); });
     }
   } else {
-    body = h('div', { class: 'dag-wrap', 'data-keep-scroll': 'dag', role: 'region', 'aria-label': 'Dependency graph, scrollable', tabindex: 0 }, dag(s.tasks, ctx));
+    // Zoom scales the SVG viewport; small screens start zoomed out so more of the graph fits.
+    const zoom = ui.dagZoom || (window.innerWidth < 760 ? '0.5' : '1');
+    const graph = dag(s.tasks, ctx);
+    const z = Number(zoom);
+    graph.setAttribute('width', Math.round(Number(graph.getAttribute('width')) * z));
+    graph.setAttribute('height', Math.round(Number(graph.getAttribute('height')) * z));
+    tools = segmented('Graph zoom', [{ value: '0.5', label: '50%' }, { value: '0.75', label: '75%' }, { value: '1', label: '100%' }], zoom, (v) => { ui.dagZoom = v; rerender(); });
+    body = h('div', { class: 'dag-wrap', 'data-keep-scroll': 'dag', role: 'region', 'aria-label': 'Dependency graph, scrollable', tabindex: 0 }, graph);
   }
   return h('div', { class: 'page page-wide' },
     pageHead('Timeline', view === 'gantt' ? 'When work started, how long it ran, and what is queued next.' : 'Columns are dependency depth; arrows point from a dependency to the task it unblocks.'),

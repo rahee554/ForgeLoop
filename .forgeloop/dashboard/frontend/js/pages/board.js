@@ -24,7 +24,7 @@ export default function board(ctx) {
     results.replaceChildren(
       s.tasks.length === 0 ? empty('No tasks planned', 'Once an agent imports the plan, tasks appear here by status.', 'board')
         : tasks.length === 0 ? empty('No matching tasks', 'Try a different search or clear the filters.', 'search')
-          : kanban(tasks, ctx, { showCancelled: ui.cancelled }),
+          : kanban(tasks, ctx, { showCancelled: ui.cancelled, limits: (ui.klimits ||= {}) }),
       ...(filtered && tasks.length ? [h('p', { class: 'muted small', role: 'status' }, `Showing ${tasks.length} of ${s.tasks.length} tasks`)] : []));
   };
   draw();

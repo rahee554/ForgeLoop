@@ -52,10 +52,12 @@ def _listening(url, root=None):
     if root is None:
         return True
     try:
-        import urllib.request
+        import urllib.request, urllib.error
         with urllib.request.urlopen(url.rstrip('/') + '/api/identity', timeout=0.5) as r:
             got = json.loads(r.read().decode('utf-8')).get('root')
         return bool(got) and str(Path(got).resolve()).casefold() == str(Path(root).resolve()).casefold()
+    except urllib.error.HTTPError as exc:
+        return exc.code == 404  # a dashboard older than 0.5 (no /api/identity): trust the registry
     except Exception:
         return False
 

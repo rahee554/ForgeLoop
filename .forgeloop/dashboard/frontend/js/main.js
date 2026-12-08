@@ -8,6 +8,9 @@ import { initDrawer, syncDrawer } from './components/drawer.js';
 import { initSwitcher, renderSwitcher } from './components/switcher.js';
 import { empty } from './components/ui.js';
 import overview from './pages/overview.js';
+import autonomous from './pages/autonomous.js';
+import blockers from './pages/blockers.js';
+import decisions from './pages/decisions.js';
 import board from './pages/board.js';
 import timeline from './pages/timeline.js';
 import tasks from './pages/tasks.js';
@@ -18,6 +21,9 @@ import workspace from './pages/workspace.js';
 
 const PAGES = [
   { id: 'overview', label: 'Overview', render: overview },
+  { id: 'autonomous', label: 'Autonomous', render: autonomous, icon: 'bolt', count: (s, d) => d.openQuestions.length + d.needsYou.length, tone: 'danger', countLabel: 'items waiting on you', live: (s) => !!s.runner?.running },
+  { id: 'decisions', label: 'Owner decisions', render: decisions, count: (s, d) => d.openQuestions.length, tone: 'danger', icon: 'user', countLabel: 'open questions' },
+  { id: 'blockers', label: 'Blockers', render: blockers, count: (s, d) => d.blocked.length, tone: 'danger', countLabel: 'blocked tasks' },
   { id: 'board', label: 'Board', render: board, count: (s, d) => d.openCount },
   { id: 'timeline', label: 'Timeline', render: timeline },
   { id: 'tasks', label: 'Tasks', render: tasks, count: (s) => s.tasks.length },
@@ -27,7 +33,9 @@ const PAGES = [
   { id: 'workspace', label: 'Workspace', render: workspace },
 ];
 const POLL_MS = 15000;
-const app = { state: null, d: null, ui: {}, route: parseRoute(), pending: false, live: 'connecting', loading: null, lastPage: null };
+const RUNNING_POLL_MS = 3000;
+const STALE_MS = 60000; // re-render unchanged data at most this often so relative times ("5m ago") stay fresh
+const app = { state: null, d: null, ui: {}, route: parseRoute(), pending: false, live: 'connecting', loading: null, lastPage: null, renderedAt: 0, loadedAt: 0 };
 
 function parseRoute() {
   const raw = location.hash.replace(/^#\/?/, '');
@@ -64,8 +72,9 @@ function renderChrome() {
   nav.replaceChildren(h('ul', {}, PAGES.map((p) => {
     const n = p.count ? p.count(s, app.d) : null;
     return h('li', {}, h('a', { href: href(p.id), class: 'nav-link', 'data-key': `nav-${p.id}`, 'aria-current': p.id === app.route.page ? 'page' : null },
-      icon(p.id, { size: 18 }), h('span', { class: 'nav-label' }, p.label),
-      n ? h('span', { class: ['nav-count', p.tone && `tone-${p.tone}`], 'aria-label': `${n} items` }, n) : null));
+      icon(p.icon || p.id, { size: 18 }), h('span', { class: 'nav-label' }, p.label,
+        p.live?.(s) ? h('span', { class: 'live-dot running nav-live', role: 'img', 'aria-label': 'running' }) : null),
+      n ? h('span', { class: ['nav-count', p.tone && `tone-${p.tone}`], 'aria-label': `${n} ${p.countLabel || 'items'}` }, n) : null));
   })));
   if (focusedKey) nav.querySelector(`[data-key="${focusedKey}"]`)?.focus();
   const mode = s.policy?.mode || 'standard';
@@ -119,6 +128,7 @@ function render({ force = false } = {}) {
   renderChrome();
   if (!force && isEditing()) { app.pending = true; return; }
   app.pending = false;
+  app.renderedAt = Date.now();
   renderPage();
   syncDrawer(ctx());
 }
@@ -127,9 +137,12 @@ async function load() {
   if (app.loading) { app.reload = true; return app.loading; }
   app.loading = (async () => {
     try {
-      app.state = await fetchState();
-      app.d = derive(app.state);
+      const { state, changed } = await fetchState();
+      app.loadedAt = Date.now();
       if (app.live === 'offline' || app.live === 'connecting') app.live = app.sse ? 'live' : 'reconnecting';
+      if (!changed && app.state && Date.now() - app.renderedAt < STALE_MS) { renderLive(); return; }
+      app.state = state;
+      app.d = derive(state);
       render();
     } catch (err) {
       app.live = 'offline';
@@ -175,6 +188,7 @@ function init() {
   $('#menu-btn').replaceChildren(icon('menu'));
   $('#menu-btn').addEventListener('click', () => setNav(!document.body.classList.contains('nav-open')));
   $('#scrim').addEventListener('click', () => setNav(false));
+  matchMedia('(min-width: 901px)').addEventListener?.('change', (e) => { if (e.matches && document.body.classList.contains('nav-open')) setNav(false); });
   $('#nav').addEventListener('click', (e) => { if (e.target.closest('a')) setNav(false); });
   $('.skip').addEventListener('click', (e) => { e.preventDefault(); $('#content').focus(); });
 
@@ -201,7 +215,8 @@ function init() {
     if (app.live !== 'offline' || status === 'live') app.live = status;
     if (app.state) renderLive();
   });
-  setInterval(load, POLL_MS);
+  // Poll every 15 s as a fallback for SSE; every 3 s while the runner works, since its log is not an SSE source.
+  setInterval(() => { if (app.state?.runner?.running || Date.now() - app.loadedAt >= POLL_MS) load(); }, RUNNING_POLL_MS);
   load();
 }
 

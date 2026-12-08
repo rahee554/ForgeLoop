@@ -66,7 +66,12 @@ def record(dest, src_root, files):
     prev = load_json(dest / '.forgeloop/installed.json') or {}
     hashes = {**prev.get('files', {}), **{rel: sha(dest / rel) for rel in files if (dest / rel).is_file()}}
     hashes = {k: v for k, v in hashes.items() if (dest / k).is_file()}
-    write_json(dest / '.forgeloop/installed.json', {'version': version(src_root), 'files': hashes})
+    # Catalog core agents/skills the project does not have were removed on purpose: updates never re-add them.
+    cat = load_json(src_root / '.forgeloop/templates/catalog.json') or {}
+    declined = sorted(set(prev.get('declined', [])) |
+                      {'agents/' + a for a in cat.get('agents', {}).get('core', []) if not (dest / '.claude/agents' / (a + '.md')).is_file()} |
+                      {'skills/' + s for s in cat.get('skills', {}).get('core', []) if not (dest / '.claude/skills' / s).is_dir()})
+    write_json(dest / '.forgeloop/installed.json', {'version': version(src_root), 'files': hashes, 'declined': declined})
     old = load_json(dest / '.forgeloop/source.json') or {}
     write_json(dest / '.forgeloop/source.json', {'source': str(src_root.resolve()), 'repo': git_remote(src_root) or old.get('repo'),
                                                  'version': version(src_root), 'installed_at': old.get('installed_at') or time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),

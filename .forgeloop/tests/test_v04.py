@@ -147,6 +147,39 @@ class V04(unittest.TestCase):
                     pid = json.loads(info.read_text())['pid']
                     subprocess.run(['taskkill', '/PID', str(pid), '/F'] if os.name == 'nt' else ['kill', str(pid)], capture_output=True)
 
+    def test_runner_needs_autonomy_and_dashboard_actions_work(self):
+        import urllib.request
+        self.onboard()
+        out = self.sh('.forgeloop/scripts/runner.py', 'start', ok=False)
+        self.assertIn('autonomous mode', out)
+        self.assertFalse(json.loads(self.sh('.forgeloop/scripts/runner.py', 'status'))['running'])
+        f = self.root / 't.json'
+        f.write_text(json.dumps([{'id': 'FL-001', 'title': 'One', 'acceptance': ['ok'], 'files': ['a.rs'], 'deps': []}])); self.p('import', str(f))
+        lease = json.loads(self.p('claim', 'FL-001', 'tester'))['lease']
+        self.p('block', 'FL-001', lease, 'needs owner price list', '--kind', 'owner-decision')
+        pr = subprocess.Popen([sys.executable, '.forgeloop/scripts/dashboard.py', '--port', '0', '--no-browser'], cwd=self.root,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
+        try:
+            url = pr.stdout.readline().strip().split()[-1]
+            st = json.loads(urllib.request.urlopen(url + '/api/state', timeout=20).read())
+            self.assertIn('clis', st['runner']); self.assertFalse(st['runner']['running'])
+            def post(path, body, ok=True):
+                req = urllib.request.Request(url + path, method='POST', data=json.dumps(body).encode(),
+                                             headers={'Content-Type': 'application/json', 'Origin': url, 'X-Project-Token': st['token']})
+                try:
+                    return json.loads(urllib.request.urlopen(req, timeout=30).read())
+                except urllib.error.HTTPError as exc:
+                    self.assertFalse(ok, exc.read()); return None
+            import urllib.error
+            post('/api/runner', {'action': 'start'}, ok=False)  # standard mode: refused, nothing launched
+            post('/api/decision', {'text': 'Prices: use the draft list'})
+            post('/api/unblock', {'id': 'FL-001', 'resolution': 'owner gave prices', 'decision': 'Use draft prices'})
+            st = json.loads(urllib.request.urlopen(url + '/api/state', timeout=20).read())
+            self.assertNotEqual([t for t in st['tasks'] if t['id'] == 'FL-001'][0]['status'], 'blocked')
+            self.assertTrue(any('draft' in d['text'] for d in st['decisions']))
+        finally:
+            pr.terminate(); pr.wait(10); pr.stdout.close(); pr.stderr.close()
+
     def test_migrate_import_relaxes_done_on_unfinished(self):
         f = self.root / 'm.json'
         f.write_text(json.dumps({'tasks': [

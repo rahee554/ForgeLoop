@@ -8,6 +8,23 @@ export const STATUS_LABEL = {
 export const MODELS = ['haiku', 'sonnet', 'opus'];
 export const OPEN = new Set(['planned', 'running', 'review', 'blocked']);
 
+/** Blocker kinds, in the order the Blockers page groups them. Unknown kinds fall into 'other'. */
+export const BLOCK_KINDS = ['owner-decision', 'credentials', 'external', 'capacity', 'dependency', 'other'];
+export const KIND_LABEL = {
+  'owner-decision': 'Owner decision', credentials: 'Credentials', external: 'External', capacity: 'Capacity', dependency: 'Dependency', other: 'Other',
+};
+/** Kinds only the owner can clear: these make up the "Needs you" list. */
+export const NEEDS_YOU = new Set(['owner-decision', 'credentials', 'external']);
+/** The task's current blocker is the last entry of task.blockers. */
+export const latestBlocker = (t) => (t.blockers && t.blockers.length ? t.blockers[t.blockers.length - 1] : null);
+export const blockKind = (t) => {
+  const k = latestBlocker(t)?.kind;
+  return k && KIND_LABEL[k] ? k : 'other';
+};
+/** When the task became blocked: the blocker's timestamp, else the task's last update. */
+export const blockedSince = (t) => toMs(latestBlocker(t)?.at) ?? toMs(t.updated);
+export const byPriority = (a, b) => (b.priority ?? 50) - (a.priority ?? 50) || a.id.localeCompare(b.id, undefined, { numeric: true });
+
 /** 'ready' / 'waiting' for planned tasks, otherwise the stored status. */
 export const viewStatus = (t) => (t.status === 'planned' ? (t.ready ? 'ready' : 'waiting') : t.status);
 
@@ -53,7 +70,16 @@ export function derive(s) {
   const critical = s.insights?.critical_path || [];
   const agents = s.live?.agents || [];
   const tests = Object.values(s.tests || {});
+  const blocked = tasks.filter((t) => t.status === 'blocked');
+  const questions = Object.values(s.questions || {});
+  const openQuestions = questions.filter((q) => q.status === 'open').sort((a, b) => (toMs(a.asked_at) || 0) - (toMs(b.asked_at) || 0));
+  const asked = new Set(openQuestions.flatMap((q) => q.tasks || []));
   return {
+    blocked, questions, openQuestions,
+    // Blocked tasks only the owner can clear and that no open question already covers.
+    needsYou: blocked.filter((t) => NEEDS_YOU.has(blockKind(t)) && !asked.has(t.id)).sort(byPriority),
+    readyTasks: tasks.filter((t) => t.status === 'planned' && t.ready).sort(byPriority),
+    reviewTasks: tasks.filter((t) => t.status === 'review').sort(byPriority),
     byId, unblocks, testsByTask, phases, findings, openFindings, tests,
     depth: depths(byId),
     critical, criticalSet: new Set(critical),

@@ -1,5 +1,5 @@
 """Localhost dashboard, no third-party dependencies."""
-import argparse,json,os,socket,webbrowser,threading,secrets,subprocess,sys,time,hashlib
+import argparse,json,os,shutil,socket,webbrowser,threading,secrets,subprocess,sys,time,hashlib
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
@@ -50,6 +50,30 @@ def static_file(path):
         base=base.resolve();file=base.joinpath(*parts).resolve() if parts else base
         if file.suffix.lower() in STATIC_TYPES and file.is_relative_to(base) and file.is_file():return file
     return None
+def runner_state():
+    try:
+        st=json.loads((P/'runtime/runner/runner.json').read_text(encoding='utf-8'))
+    except (OSError,ValueError):
+        st={}
+    pid=st.get('supervisor_pid')
+    if pid:
+        try:
+            import runner as _r;st['running']=_r.alive(pid)
+        except Exception:st['running']=False
+    else:st['running']=False
+    log=Path(st['log']) if st.get('log') else None
+    if log and log.is_file():
+        try:
+            import runner as _r
+            with open(log,'rb') as f:
+                f.seek(max(0,log.stat().st_size-60000));lines=f.read().decode('utf-8','replace').splitlines()[1:]
+            st['log_tail']=[_r._short(l) for l in lines if l.strip()][-30:]
+        except Exception:pass
+    st['clis']={c:bool(shutil.which(c)) for c in ('claude','codex')}
+    try:
+        import runner as _r;st['trusted'],st['trust_note']=_r.trusted('claude')
+    except Exception:st['trusted'],st['trust_note']=None,''
+    return st
 class Server(ThreadingHTTPServer):
     # One port, one project. Python's default SO_REUSEADDR lets a second process bind the same port on Windows,
     # so two projects' dashboards would silently share a URL.
@@ -70,12 +94,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(200);self.send_header('Content-Type','text/event-stream');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();last=None
                 try:
                     while True:
-                        files=[P/'project/plan.json',ENV,P/'runtime/state.db',P/'runtime/state.db-wal',P/'runtime/environment-report.json',P/'runtime/maintenance.json']
+                        files=[P/'project/plan.json',ENV,P/'runtime/environment-report.json',P/'runtime/maintenance.json',P/'runtime/runner/runner.json',P/'runtime/update.json']
                         def fingerprint(p):
                             try:
                                 st=p.stat();return (st.st_mtime_ns,st.st_size)
                             except FileNotFoundError:return (0,0)
-                        stamp=tuple(fingerprint(p) for p in files)
+                        import agent_manager as _am
+                        stamp=(tuple(fingerprint(p) for p in files),_am.stamp())
                         if stamp!=last:self.wfile.write(b'data: changed\n\n');last=stamp
                         else:self.wfile.write(b': heartbeat\n\n')
                         self.wfile.flush();time.sleep(2)
@@ -84,7 +109,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path=='/api/state':
                 s=read();_st=stats(s);_ins=insights.compute(s,load(ENV))
                 registry.write_summary(ROOT,{'counts':_st['counts'],'progress':_ins.get('progress'),'warnings':len(_ins.get('warnings',[])),'onboarded':s['project'].get('onboarded'),'updated':time.time()})
-                data=json.dumps({'stats':stats(s),'tasks':[{**{k:v for k,v in t.items() if k!='lease'},'ready':ready(s,t)} for t in s['tasks'].values()],'events':s['events'][-100:][::-1],'decisions':s['decisions'][-50:][::-1],'activity':telemetry(),'live':snapshot(),'policy':load(ENV),'tests':s['tests'],'findings':s['findings'],'changelog':[e for e in reversed(s['events']) if e['action'] in ('commit','complete','reopen','fix-planned','finding-verified','decision','settings-update')][:100],'commits':s['commits'],'backups':s['backups'],'environment':load(P/'runtime/environment-report.json') if (P/'runtime/environment-report.json').exists() else {},'token':TOKEN,'roster':roster(),'insights':_ins,'update':load(P/'runtime/update.json') if (P/'runtime/update.json').exists() else {},'root':str(ROOT),'projects':registry.projects(ROOT),'version':(P/'VERSION').read_text().strip() if (P/'VERSION').exists() else '','maintenance':load(P/'runtime/maintenance.json') if (P/'runtime/maintenance.json').exists() else {},'logs':{'count':sum(1 for f in LOG.glob('*') if f.is_file()),'bytes':sum(f.stat().st_size for f in LOG.glob('*') if f.is_file())}},ensure_ascii=False).encode();mime='application/json'
+                data=json.dumps({'stats':stats(s),'tasks':[{**{k:v for k,v in t.items() if k!='lease'},'ready':ready(s,t)} for t in s['tasks'].values()],'events':s['events'][-100:][::-1],'decisions':s['decisions'][-300:][::-1],'questions':s.get('questions',{}),'activity':telemetry(),'live':snapshot(),'policy':load(ENV),'tests':s['tests'],'findings':s['findings'],'changelog':[e for e in reversed(s['events']) if e['action'] in ('commit','complete','reopen','fix-planned','finding-verified','decision','settings-update')][:100],'commits':s['commits'],'backups':s['backups'],'environment':load(P/'runtime/environment-report.json') if (P/'runtime/environment-report.json').exists() else {},'token':TOKEN,'roster':roster(),'insights':_ins,'update':load(P/'runtime/update.json') if (P/'runtime/update.json').exists() else {},'runner':runner_state(),'root':str(ROOT),'projects':registry.projects(ROOT),'version':(P/'VERSION').read_text().strip() if (P/'VERSION').exists() else '','maintenance':load(P/'runtime/maintenance.json') if (P/'runtime/maintenance.json').exists() else {},'logs':{'count':sum(1 for f in LOG.glob('*') if f.is_file()),'bytes':sum(f.stat().st_size for f in LOG.glob('*') if f.is_file())}},ensure_ascii=False).encode();mime='application/json'
             else:
                 file=static_file(path)
                 if file is None:self.send_error(404);return
@@ -96,6 +121,35 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Host')!=expected.removeprefix('http://') or self.headers.get('Origin')!=expected or not secrets.compare_digest(self.headers.get('X-Project-Token',''),TOKEN):self.send_error(403);return
         try:
             require(self.headers.get('Content-Type')=='application/json','JSON required');n=int(self.headers.get('Content-Length',0));require(0<n<=8192,'Invalid length');x=json.loads(self.rfile.read(n))
+            if self.path in ('/api/runner','/api/unblock','/api/decision','/api/answer'):
+                if self.path=='/api/runner':
+                    require(x.get('action') in ('start','stop'),'action must be start or stop');args=[x['action']]
+                    if x['action']=='start':
+                        require(x.get('runtime','claude') in ('claude','codex'),'Invalid runtime');args+=['--runtime',x.get('runtime','claude')]
+                        focus=x.get('focus') or []
+                        require(isinstance(focus,list) and len(focus)<=10 and all(isinstance(i,str) and i in read()['tasks'] for i in focus),'Unknown focus task')
+                        if focus:args+=['--focus',','.join(focus)]
+                    r=subprocess.run([sys.executable,str(P/'scripts/runner.py'),*args],cwd=ROOT,capture_output=True,text=True,timeout=60)
+                else:
+                    if self.path=='/api/unblock':
+                        require(isinstance(x.get('id'),str) and isinstance(x.get('resolution'),str) and 3<=len(x['resolution'].strip())<=2000,'Give the task and a resolution (3..2000 chars)')
+                        if x.get('decision'):
+                            require(isinstance(x['decision'],str) and len(x['decision'])<=2000,'Invalid decision')
+                            subprocess.run([sys.executable,str(P/'scripts/project.py'),'decision',x['decision'],'--task',x['id'],'--by','owner'],cwd=ROOT,capture_output=True,text=True,timeout=60)
+                        args=['unblock',x['id'],x['resolution'].strip()]
+                    elif self.path=='/api/answer':
+                        require(isinstance(x.get('id'),str),'Question id required');args=['answer',x['id'],'--by','owner']
+                        if x.get('choice') is not None:require(type(x['choice']) is int,'Invalid choice');args+=['--choice',str(x['choice'])]
+                        if x.get('text'):require(isinstance(x['text'],str) and len(x['text'])<=2000,'Answer too long');args+=['--text',x['text']]
+                    else:
+                        require(isinstance(x.get('text'),str) and 3<=len(x['text'].strip())<=2000,'Decision text 3..2000 chars');args=['decision',x['text'].strip(),'--by','owner']
+                        tids=x.get('tasks') or [];require(isinstance(tids,list) and len(tids)<=20 and all(isinstance(i,str) for i in tids),'Invalid tasks')
+                        if tids:args+=['--task',','.join(tids)]
+                        if x.get('topic'):require(isinstance(x['topic'],str) and len(x['topic'])<=200,'Invalid topic');args+=['--topic',x['topic']]
+                    r=subprocess.run([sys.executable,str(P/'scripts/project.py'),*args],cwd=ROOT,capture_output=True,text=True,timeout=60)
+                require(r.returncode==0,(r.stderr or r.stdout).strip()[-400:] or 'Command failed')
+                body=(r.stdout.strip() or '{"ok":true}').encode()
+                self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
             if self.path in ('/api/projects/open','/api/projects/forget','/api/update/check'):
                 if self.path=='/api/update/check':
                     r=subprocess.run([sys.executable,str(P/'scripts/update.py'),'check','--force'],cwd=ROOT,capture_output=True,text=True,timeout=60);body=r.stdout.encode() or b'{}'

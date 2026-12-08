@@ -4,7 +4,8 @@ import { icon } from './icons.js';
 import { taskStatus, statusBadge, modelChip, riskChip, severityChip, pill } from './badges.js';
 import { dl, jsonDetails, empty } from './ui.js';
 import { dateTime, isoTitle, ago, duration } from '../core/format.js';
-import { latestRun, viewStatus } from '../core/model.js';
+import { latestRun, viewStatus, latestBlocker, blockKind, KIND_LABEL } from '../core/model.js';
+import { startButton, resolveButton, startBlockReason, openQuestionsFor } from './actions.js';
 
 const dialog = () => document.getElementById('drawer');
 let currentId = null;
@@ -70,6 +71,26 @@ function priorityEditor(t, ctx) {
   return form;
 }
 
+/** Owner actions for this task: start a run focused on it, or resolve its blocker. */
+function drawerActions(t, ctx) {
+  if (t.status === 'planned') {
+    const why = startBlockReason(ctx.state);
+    return h('div', { class: 'd-actions' },
+      startButton(ctx.state, ctx, { focus: [t.id], label: 'Start working on this', dataKey: `drawer-start-${t.id}` }),
+      h('p', { class: 'muted small' }, why || (t.ready ? 'Starts an unattended run that picks this task first.' : 'Not ready yet: the run starts with its open dependencies.')));
+  }
+  if (t.status === 'blocked') {
+    const b = latestBlocker(t);
+    const qs = openQuestionsFor(t.id, ctx.state);
+    return h('div', { class: 'd-actions d-actions-blocked' },
+      h('div', { class: 'stack-xs' }, h('span', { class: `chip kind-${blockKind(t)}` }, KIND_LABEL[blockKind(t)]), b?.reason ? h('p', { class: 'small' }, b.reason) : null),
+      h('div', { class: 'row gap-s wrap' },
+        qs.length ? h('a', { class: 'btn btn-primary', href: `#/decisions?q=${encodeURIComponent(qs[0].id)}` }, 'Answer question') : null,
+        resolveButton(t, ctx, { cls: qs.length ? 'btn' : 'btn btn-primary', label: 'Resolve blocker' })));
+  }
+  return null;
+}
+
 function render(id, ctx) {
   const close = h('button', { type: 'button', class: 'icon-btn drawer-close', 'aria-label': 'Close task details', onClick: () => dialog().close() }, icon('x'));
   const t = ctx.d.byId.get(id);
@@ -89,6 +110,7 @@ function render(id, ctx) {
         h('h2', { id: 'drawer-title', class: 'drawer-title' }, t.title)),
       close),
     h('div', { class: 'drawer-body' },
+      drawerActions(t, ctx),
       t.description && t.description !== `${t.title}.` ? h('p', { class: 'lead' }, t.description) : null,
       t.why ? h('p', { class: 'muted' }, h('strong', {}, 'Why: '), t.why) : null,
       h('div', { class: 'd-grid' },
@@ -126,6 +148,6 @@ function render(id, ctx) {
       t.blockers.length ? section('Blockers', h('ol', { class: 'timeline-list' }, t.blockers.map((b) => h('li', {},
         h('div', { class: 'row gap-s' }, h('span', { class: `chip ${b.resolved ? 'verdict-pass' : 'verdict-fail'}` }, b.resolved ? 'resolved' : 'open'),
           h('span', { class: 'muted small' }, dateTime(b.at))), h('p', {}, b.reason), b.resolution ? h('p', { class: 'muted small' }, `Resolution: ${b.resolution}`) : null))), t.blockers.length) : null,
-      h('p', { class: 'note subtle' }, icon('lock', { size: 15 }), 'Status changes go through the agent CLI with evidence; only priority is editable here.'),
+      h('p', { class: 'note subtle' }, icon('lock', { size: 15 }), 'Status changes go through the agent CLI with evidence. Here you can set priority, start a run on a planned task or resolve a blocker.'),
       jsonDetails('Raw task JSON', t)));
 }

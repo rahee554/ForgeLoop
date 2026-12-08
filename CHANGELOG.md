@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.1
+
+- Runner: "Start working" on the dashboard, or `runner.py start`, runs the project unattended. A supervisor launches headless Claude Code or Codex sessions while ready or review work remains, pauses when there is no progress, and shows a live log. It can focus on chosen tasks.
+- Action center on Overview: whether work is running and why not, what needs the owner, what is next, and start, stop and resolve buttons. New Blockers page, where owner decisions are resolved and recorded from the UI.
+- Owner decisions: agents record questions with options and a recommendation (`project.py ask`). The owner answers on the new Owner decisions page. Answers are stored as owner decisions linked to the question and tasks, and unblock those tasks. Decisions carry who made them and the linked tasks.
+- Responsive layout for every page; large plans render quickly.
+- Autonomous page (run status, start and stop, live log, needs-you, next-up), a one-line run strip on Overview, and a compact agent hierarchy graph (session → agents → nested sub-agents, with labels, model tiers and durations).
+- Runner fixes: refuses to start in a folder Claude Code has not trusted (exact path match), and runs with project settings only, so personal user-level hooks that wait for a person cannot stall unattended sessions.
+- Telemetry: sub-agents record their parent, label and type; sessions record their kind and go idle after 10 min of silence. Live updates no longer refetch the full state every 2 s.
+- Hub: works with projects still on older versions, and caches registry lookups (a stuck page was traced to this).
+
 ## 0.5.0
 
 - Versioned installs: every project records where its ForgeLoop came from (`.forgeloop/source.json`) and a hash of each managed file (`.forgeloop/installed.json`).

@@ -39,12 +39,27 @@ function card(t, ctx) {
   foot ? h('span', { class: 'kcard-foot' }, foot) : null));
 }
 
-function list(tasks, ctx, emptyText) {
-  return tasks.length ? h('ul', { class: 'kcards', role: 'list' }, tasks.map((t) => card(t, ctx)))
-    : h('p', { class: 'kempty' }, emptyText);
+const CAP = 40; // cards rendered per column before "Show more"; 222 review cards at once is slow and unscannable
+
+function list(tasks, ctx, emptyText, key, opts) {
+  if (!tasks.length) return h('p', { class: 'kempty' }, emptyText);
+  const limits = opts.limits || {};
+  const cap = limits[key] || CAP;
+  const ul = h('ul', { class: 'kcards', role: 'list' }, tasks.slice(0, cap).map((t) => card(t, ctx)));
+  if (tasks.length <= cap) return ul;
+  const more = h('button', { type: 'button', class: 'btn btn-ghost sm kmore', 'data-key': `kmore-${key}` }, `Show ${Math.min(CAP, tasks.length - cap)} more of ${tasks.length - cap}`);
+  more.addEventListener('click', () => {
+    const shown = ul.children.length;
+    ul.append(...tasks.slice(shown, shown + CAP).map((t) => card(t, ctx)));
+    limits[key] = ul.children.length;
+    if (ul.children.length >= tasks.length) more.remove();
+    else more.textContent = `Show ${Math.min(CAP, tasks.length - ul.children.length)} more of ${tasks.length - ul.children.length}`;
+  });
+  return h('div', { class: 'stack-s' }, ul, more);
 }
 
-export function kanban(tasks, ctx, { showCancelled = false } = {}) {
+export function kanban(tasks, ctx, opts = {}) {
+  const { showCancelled = false } = opts;
   const cols = COLUMNS.filter((c) => c.id !== 'cancelled' || showCancelled);
   return h('div', { class: 'kanban', 'data-keep-scroll': 'kanban' }, cols.map((col) => {
     const items = tasks.filter((t) => t.status === col.id).sort(col.id === 'done' ? byFinished : byPriority);
@@ -54,9 +69,9 @@ export function kanban(tasks, ctx, { showCancelled = false } = {}) {
         const laneItems = items.filter((t) => (lane.id === 'ready') === !!t.ready);
         return h('div', { class: `klane lane-${lane.id}` },
           h('h4', { class: 'klane-title' }, h('span', { class: `dot st-${lane.id}`, 'aria-hidden': 'true' }), lane.label, h('span', { class: 'count' }, laneItems.length)),
-          list(laneItems, ctx, lane.id === 'ready' ? 'Nothing ready right now' : 'No waiting tasks'));
+          list(laneItems, ctx, lane.id === 'ready' ? 'Nothing ready right now' : 'No waiting tasks', lane.id, opts));
       })
-      : list(items, ctx, 'Nothing here');
+      : list(items, ctx, 'Nothing here', col.id, opts);
     return h('section', { class: `kcol col-${col.id}`, 'aria-labelledby': headId },
       h('header', { class: 'kcol-head' }, h('span', { class: `dot st-${col.id}`, 'aria-hidden': 'true' }),
         h('h3', { id: headId }, col.label), h('span', { class: 'count' }, items.length)),
