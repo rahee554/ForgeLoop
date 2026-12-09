@@ -277,7 +277,8 @@ class Handler(BaseHTTPRequestHandler):
                         args=['unblock',x['id'],x['resolution'].strip()]
                     elif self.path=='/api/answer':
                         require(isinstance(x.get('id'),str),'Question id required');args=['answer',x['id'],'--by','owner']
-                        if x.get('choice') is not None:require(type(x['choice']) is int,'Invalid choice');args+=['--choice',str(x['choice'])]
+                        if x.get('recommended') is True:args+=['--recommended']
+                        elif x.get('choice') is not None:require(type(x['choice']) is int,'Invalid choice');args+=['--choice',str(x['choice'])]
                         if x.get('text'):require(isinstance(x['text'],str) and len(x['text'])<=2000,'Answer too long');args+=['--text',x['text']]
                     else:
                         require(isinstance(x.get('text'),str) and 3<=len(x['text'].strip())<=2000,'Decision text 3..2000 chars');args=['decision',x['text'].strip(),'--by','owner']

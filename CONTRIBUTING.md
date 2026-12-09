@@ -23,4 +23,5 @@ Do not submit secrets or exploit-ready details to a public issue. Report sensiti
 ## Compatibility
 Keep the Python dashboard dependency-free. Optional browser tooling must stay optional. Avoid OS-specific shell syntax in Python; validate changes on Windows and POSIX where practical. Do not introduce a mandatory database, Node runtime or background service for core task management.
 
-A license has not yet been selected by the repository owner. Do not assume that publishing this source grants a particular open-source license.
+## License of contributions
+ForgeLoop is licensed under the MIT License (see [LICENSE](LICENSE)). By submitting a contribution you agree that it is licensed under the same MIT terms, and you confirm you have the right to do so. Do not submit code you do not have the right to contribute, or code under an incompatible license.

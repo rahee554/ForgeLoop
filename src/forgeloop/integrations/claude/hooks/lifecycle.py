@@ -30,8 +30,10 @@ try:
             import time, subprocess as sp
             uf = P / 'runtime/update.json'
             up = json.loads(uf.read_text(encoding='utf-8')) if uf.exists() else {}
-            if time.time() - up.get('epoch', 0) > 86400:  # daily, in the background: never slows the session
-                sp.Popen(cli_argv('update', 'check'), cwd=ROOT, env=cli_env(), stdout=sp.DEVNULL, stderr=sp.DEVNULL, creationflags=getattr(sp, 'CREATE_NO_WINDOW', 0))
+            if time.time() - up.get('epoch', 0) > (3600 if up.get('offline') else 86400) or up.get('pending_repin'):
+                # daily (hourly when offline), in the background: never slows the session. Installs new tagged releases side by side
+                # and, in patch mode, re-pins to a newer patch (`update auto off` opts out); see docs/INSTALL.md.
+                sp.Popen(cli_argv('update', 'auto-run'), cwd=ROOT, env=cli_env(), stdout=sp.DEVNULL, stderr=sp.DEVNULL, creationflags=getattr(sp, 'CREATE_NO_WINDOW', 0))
             if up.get('available'): extra['update'] = f"ForgeLoop {up['latest']} available (have {up['current']}): python .forgeloop/fl.py update apply"
         except Exception: pass
         hint = 'Use `python .forgeloop/fl.py answer next|health|task ID|search TEXT`; never read plan.json.' if st['project'].get('onboarded') else 'Not onboarded: run /project-onboard.'

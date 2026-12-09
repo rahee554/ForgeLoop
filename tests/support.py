@@ -10,6 +10,9 @@ _BASE = Path(tempfile.mkdtemp(prefix='forgeloop-tests-'))
 HOME = _BASE / 'home'
 os.environ['FORGELOOP_HOME'] = str(HOME)  # never touch the user's real registry or engines
 os.environ.pop('FORGELOOP_PROJECT', None); os.environ.pop('CLAUDE_PROJECT_DIR', None); os.environ.pop('FORGELOOP_MODE', None)
+# The session hook starts a detached background update check in the project folder. Tests delete those folders at once,
+# and Windows will not delete a folder a running process has open, so tests opt out (test_autoupdate covers the feature).
+os.environ['FORGELOOP_NO_AUTO_UPDATE'] = '1'
 
 
 def dev_env(**extra):

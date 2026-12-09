@@ -77,10 +77,17 @@ class Hub(ThreadingHTTPServer):
 class Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
 
+    def _is_local(self):
+        return self.client_address[0] in ('127.0.0.1', '::1', '::ffff:127.0.0.1')
+
     def _host_ok(self):
         token = getattr(self.server, 'token', None)
+        port = self.server.server_port
+        if self._is_local():
+            # This machine's own browser never needs the token (the TCP peer is loopback, so it can't be spoofed remotely).
+            return self.headers.get('Host', '') in (f'127.0.0.1:{port}', f'localhost:{port}', f'[::1]:{port}')
         if token:
-            # Network mode: every request needs the token (query once, then the cookie it sets, or a Bearer header).
+            # Network mode, other machines: every request needs the token (query once, then the cookie it sets, or a Bearer header).
             q = parse_qs(urlsplit(self.path).query).get('token', [''])[0]
             c = SimpleCookie(self.headers.get('Cookie', '')).get('fl_hub')
             auth = self.headers.get('Authorization', '')
@@ -116,6 +123,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, [{**p, 'key': key_of(p['root']), 'hub_url': f'/p/{key_of(p["root"])}/'} for p in registry.projects(self.server.current)])
         if path == '/api/identity':
             return self._json(200, {'hub': True})
+        if path == '/hub/share':
+            # Share links for other machines: only on this computer, so a LAN visitor can't read the token.
+            if not self._is_local():
+                self.send_error(403); return
+            token = getattr(self.server, 'token', None)
+            port = self.server.server_port
+            if not token:
+                return self._json(200, {'network': False, 'urls': [], 'token': None, 'hint': 'Start with --host 0.0.0.0 to share this hub.'})
+            urls = [f'http://{ip}:{port}/?token={token}' for ip in lan_ips()]
+            return self._json(200, {'network': True, 'token': token, 'urls': urls})
         if path in ('/', '/index.html'):
             ps = registry.projects(self.server.current)
             if not ps:

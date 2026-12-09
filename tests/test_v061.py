@@ -81,7 +81,12 @@ class Dash:
         return json.loads(urllib.request.urlopen(req, timeout=60).read())
 
     def stop(self):
-        self.proc.terminate()
+        # The launcher starts the real server as a child process that holds the project folder open (Windows would
+        # refuse to delete it), so stop the whole tree, not only the launcher.
+        if os.name == 'nt':
+            subprocess.run(['taskkill', '/F', '/T', '/PID', str(self.proc.pid)], capture_output=True, timeout=30)
+        else:
+            self.proc.terminate()
         try:
             self.proc.wait(10)
         except subprocess.TimeoutExpired:

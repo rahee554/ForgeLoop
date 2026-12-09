@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0
+
+- **Owner decisions:** every open question has an **Accept recommendation** button, and `fl.py project answer ID --recommended` records the recommended option without anyone picking it. The dashboard API accepts `recommended: true`. A question can only be answered once. Answered questions leave the open list at once and move into the history section; the decision is logged.
+- **Tests:** the suite no longer starts the background update check in test projects (`FORGELOOP_NO_AUTO_UPDATE=1`), which had kept temp folders locked on Windows. The dashboard test helpers stop the whole server tree. New `tests/test_owner_answer.py` covers answering through the dashboard API.
+- **Concurrency:** the plan allows 5 agents at a time (haiku 2, sonnet 2, opus 1), and the same limit is written to Claude's settings.
+- **Docs:** `docs/SCREENSHOTS.md` (dashboard pages), README links to it, and the release notes for 0.6.10 remain below.
+
+## 0.6.10
+
+- **Automatic updates (FL-066):** `update auto-run` checks the recorded repo once a day and installs new engines side by side. Patch releases re-pin a project on its own, at a safe moment, with `previous` kept for rollback. Minor and major releases show as "available" until you run `update apply`. Off switches: `update.auto`, `FORGELOOP_NO_AUTO_UPDATE=1`, `CI`. Fixes the update check that read the wrong `source.json`.
+- **Hub access:** this computer never needs the token. Other machines need the token from the hub, and the dashboard's switcher has "Share access with another machine" to show the LAN links (loopback only).
+- **Pip install from git (FL-061):** `pip install .` from a clone or `pip install git+<repo>`, then `forgeloop setup`. A test installs into a clean venv.
+- **Tests:** dashboard test helpers now stop the whole server process tree, so Windows no longer keeps temp folders locked.
+- **Project:** MIT license (`LICENSE`), README badges, MCP and control section, author details.
+
 ## 0.6.9
 
 - **Hub shows engine versions:** the project switcher shows each project's pinned engine and the engine its server runs (`pin 0.6.7 · engine 0.6.8` when they differ, `0.5 legacy` for old servers). `/api/identity` reports `engine`. The hub now always starts a 0.6 project through its own `.forgeloop/fl.py`, so its pin is honored even when the hub runs inside that project.

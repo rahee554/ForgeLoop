@@ -170,6 +170,37 @@ function close(refocus) {
   if (refocus) $('#switcher-btn').focus();
 }
 
+/** Show the LAN links (with the token) for other machines. Served only to this computer by the hub. */
+async function shareAccess() {
+  const btn = $('#share-btn');
+  const out = $('#share-out');
+  btn.setAttribute('aria-expanded', 'true');
+  out.hidden = false;
+  let data;
+  try {
+    const r = await fetch('/hub/share', { cache: 'no-store' });
+    if (!r.ok) throw new Error(String(r.status));
+    data = await r.json();
+  } catch {
+    out.replaceChildren(h('p', { class: 'muted small' }, 'Open this dashboard through the hub (forgeloop hub) to share it.'));
+    return;
+  }
+  if (!data.network) {
+    out.replaceChildren(h('p', { class: 'muted small' }, 'This hub only listens on this computer. Start it with --host 0.0.0.0 to share it on your network.'));
+    return;
+  }
+  if (!data.urls.length) {
+    out.replaceChildren(h('p', { class: 'muted small' }, 'No network address found. Check that this computer is connected to a network.'));
+    return;
+  }
+  out.replaceChildren(
+    h('p', { class: 'small' }, 'Other machines on your network can open these links. Anyone with a link has full access, so share them only with people you trust.'),
+    ...data.urls.map((u) => h('div', { class: 'share-row' },
+      h('code', { class: 'share-url' }, u),
+      h('button', { type: 'button', class: 'btn btn-ghost', onClick: () => navigator.clipboard?.writeText(u) }, 'Copy')))
+  );
+}
+
 export function initSwitcher(deps) {
   sw.deps = deps;
   // Merge the recent list carried over from the dashboard we came from, then drop it from the URL.
@@ -184,6 +215,7 @@ export function initSwitcher(deps) {
   const btn = $('#switcher-btn');
   const input = $('#switcher-input');
   btn.addEventListener('click', () => (sw.open ? close(true) : open()));
+  $('#share-btn').addEventListener('click', shareAccess);
   input.addEventListener('input', () => { sw.q = input.value; sw.active = 0; renderList(); });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive(sw.active + 1); }

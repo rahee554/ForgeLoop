@@ -1,6 +1,16 @@
 <p align="center"><img src="src/forgeloop/dashboard/assets/logo.svg" alt="ForgeLoop: plan, build, verify, improve" width="520"></p>
 
 <p align="center">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT"></a>
+<a href="https://github.com/rahee554/ForgeLoop/actions/workflows/verify.yml"><img src="https://github.com/rahee554/ForgeLoop/actions/workflows/verify.yml/badge.svg" alt="CI status"></a>
+<img src="https://img.shields.io/badge/version-0.7.0-blue" alt="Version 0.7.0">
+<img src="https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white" alt="Python 3.10+">
+<img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No third-party dependencies">
+<img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey" alt="Windows, Linux, macOS">
+<img src="https://img.shields.io/badge/author-Raheel%20Ahmad-informational" alt="Author: Raheel Ahmad">
+</p>
+
+<p align="center">
 <b>Your autonomous AI project team: it plans, architects, builds, tests and learns, for any stack.</b><br>
 Point your coding agent at this repo and get research-backed docs, a critiqued plan and proven, reviewed commits.
 </p>
@@ -25,6 +35,23 @@ AI agents are fast. On a real project they also lose track of work, mark things 
 
 It works with any stack (Rust, Go, Laravel/PHP, TypeScript, Python, mixed) and any agent that can run shell commands.
 
+## Built on MCP, with you in control
+
+- **Native MCP server:** `forgeloop` exposes 32 tools over stdio, so Claude Code (and other MCP clients) plan, claim, submit, review and search tasks through typed calls instead of shell parsing. See [docs/MCP.md](docs/MCP.md).
+- **Same rules everywhere:** MCP writes go through the same validated commands as the CLI. Agents never edit `plan.json` directly.
+- **Settings the AI can manage:** `doctor` detects drift and proposes fixes, `configure --apply` syncs quotas and permissions, and the agent can request more autonomy.
+- **You keep the final say:** permission grants (`autonomy grant` / `revoke`), owner decisions and protected actions (push, deploy, anything destructive) always need your explicit approval. Every decision is recorded in the plan.
+
+## Full control, always
+
+| You control | How |
+|---|---|
+| What the agent may do | Permission profiles and `autonomy grant` / `revoke` |
+| What is worked on and when | `answer next`, priorities, `project block` with an owner-decision |
+| Who reviews | Reviewer counts per risk level; owners can't review their own work |
+| What gets committed or pushed | Task-scoped commits only; no push without you |
+| Every change | Full event history, decisions and backups in the dashboard
+
 ## Quick start
 
 You need Python 3.10+ and Git. There are no other dependencies: no pip, no npm, no Docker.
@@ -35,6 +62,10 @@ git clone <forgeloop-repo-url> forgeloop && cd forgeloop
 forgeloop.cmd setup            # Linux/macOS: ./forgeloop setup
 forgeloop.cmd setup --path     # also add ~/.forgeloop/bin to your user PATH (otherwise it prints how)
 ```
+Or with pip straight from this repository: `pip install git+https://github.com/rahee554/ForgeLoop.git`, then `forgeloop setup`. From a clone, `pip install .` works too.
+
+The engine keeps itself current: `forgeloop setup` records this repository as its source, and the daily automatic check fetches the release tags from it. Patch releases apply on their own; minor and major releases wait for `python .forgeloop/fl.py update apply`. Turn it off with `update.auto` or `FORGELOOP_NO_AUTO_UPDATE=1`. See [docs/INSTALL.md](docs/INSTALL.md#automatic-updates).
+
 If `fl.py` ever says the engine is missing, run `setup` again (or `python .forgeloop/fl.py vendor` for CI). The full guide, with expected output and a troubleshooting table, is [docs/INSTALL.md](docs/INSTALL.md).
 
 | Global, once per machine (`~/.forgeloop/`) | Per project |
@@ -99,6 +130,10 @@ flowchart LR
 | **Self-checking setup** | `doctor` flags oversized or contradictory instructions, broad permissions, invalid hooks, reviewers with write access, personal paths and root clutter. |
 
 ## The dashboard
+
+Screenshots of every page are in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
+
+![Overview of RustPanel in the ForgeLoop dashboard](docs/screenshots/hub-rustpanel-overview-v0.6.10.png)
 
 `forgeloop.cmd dashboard` serves a local page on 127.0.0.1. It needs no build step, and it can't run commands on your machine.
 
@@ -178,3 +213,17 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and the maintainer contract in [AGENTS.md
 python -m unittest discover -s tests -v
 ```
 Changes are listed in the [CHANGELOG](CHANGELOG.md).
+
+By submitting a contribution you agree that it is licensed under the MIT License below, the same terms as the project.
+
+## License
+
+ForgeLoop is released under the [MIT License](LICENSE). You may use, copy, modify, merge, publish, distribute, sublicense and sell it, including commercially, provided the copyright notice and license text are kept.
+
+Copyright (c) 2026 Raheel Ahmad. The software is provided "as is", without warranty of any kind.
+
+## Author
+
+**Raheel Ahmad**
+- GitHub: [github.com/rahee554](https://github.com/rahee554/)
+- Website: [artflow.pk](https://artflow.pk)

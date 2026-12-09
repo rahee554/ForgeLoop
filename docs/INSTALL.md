@@ -45,6 +45,22 @@ Existing `AGENTS.md`, `.claude/` or `.mcp.json` entries are never overwritten: A
 
 A 0.6 project whose pinned engine is gone uses the newest installed engine of the same major version and prints `Run python .forgeloop/fl.py update apply`. The plan, config and your edits are never touched.
 
+### Automatic updates
+
+Once a day (hourly while offline) the session-start hook runs `FL update auto-run` in the background, and the global `forgeloop` command runs `update auto-run --machine` after a command (install only). Code comes only from the `repo` that `setup` recorded in `~/.forgeloop/engines/<version>/source.json` (channel `git`, set when you run setup from a clone), and only from strict `vX.Y.Z` tags: the clone must match the tag commit and `src/forgeloop/VERSION`, else nothing is installed.
+
+| Mode (`FL update auto off\|install\|patch`, default `patch`) | Effect |
+|---|---|
+| `off` | nothing |
+| `install` | new versions are installed side by side; the project keeps its pin |
+| `patch` | also re-pins to a newer patch of the project's own `major.minor` through `update apply` (changes stay uncommitted); a new minor or major is installed, `FL update status` shows `needs_consent`, and you run `FL update apply` |
+
+- Never automatic: vendored projects (`.forgeloop/engine/`), the ForgeLoop repo itself (engine run from `src/`), and the `pip-git` / `pypi` channels, which are not installed (not implemented; upgrade with pip). `current.txt` never moves across a minor.
+- Opt out: `FL update auto off`, or `"auto_update": false` in `~/.forgeloop/config.json`, or `FORGELOOP_NO_AUTO_UPDATE=1`. `CI` set means off.
+- A re-pin waits (`pending_repin` in `FL update status`) while a task lease is live, the runner or a dashboard is running, or `~/.forgeloop/update.lock` is held. State: `.forgeloop/runtime/update.json` and `~/.forgeloop/update-state.json`.
+- `FL update rollback` returns to the previous pin and stops automatic updates from choosing the version you left. If `FL doctor` fails right after an automatic re-pin, it rolls back by itself and blocks that version. The previous engine is kept by `setup --prune` for 14 days.
+- Offline or unreachable origin: git calls time out after 20 s, the error is recorded (`"offline": true`) and the command that triggered it is never affected.
+
 ## D. Troubleshooting
 
 | Symptom | Cause | Fix (then expect) |

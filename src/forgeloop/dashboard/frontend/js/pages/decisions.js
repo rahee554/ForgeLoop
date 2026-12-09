@@ -81,7 +81,18 @@ function questionCard(q, ctx, ui) {
     q.context ? h('div', { class: 'q-context' }, h('span', { class: 'q-context-label' }, 'Context and trade-offs'), h('p', {}, q.context)) : null,
     (q.tasks || []).length ? h('div', { class: 'stack-xs' }, h('span', { class: 'q-context-label' }, `Unblocks ${plural(q.tasks.length, 'task')}`), linkedTasks(q.tasks, ctx)) : null,
     cards, otherField, err,
-    h('div', { class: 'form-actions' }, submit));
+    h('div', { class: 'form-actions' },
+      rec !== null ? actionButton({
+        key: `rec-${q.id}`, label: `Accept recommendation (${LETTERS[rec] || rec + 1})`, iconName: 'check', cls: 'btn btn-ghost', dataKey: `rec-${q.id}`,
+        onClick: async () => {
+          const r = await act(ctx, `rec-${q.id}`, '/api/answer', { id: q.id, recommended: true }, (res) => {
+            const n = (res?.unblocked || []).length;
+            return `Recorded the recommended answer, ${n} task${n === 1 ? '' : 's'} unblocked`;
+          });
+          if (r) delete ui.answers[q.id];
+        },
+      }) : null,
+      submit));
 }
 
 function decisionForm(ctx, ui) {

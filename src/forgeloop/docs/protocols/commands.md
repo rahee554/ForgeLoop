@@ -24,7 +24,7 @@ All commands from repository root; `FL=python .forgeloop/fl.py`, `P=FL project`,
 | owner questions | P ask "Q?" --option A --option B [--option C --option D] --recommend 0 (2-4 options; dashboard adds "Other") --task ID --context "..."; P answer Q-0001 --choice 1 --text "..." (dashboard: Owner decisions); P withdraw Q-0001 "reason"; P decision "text" [--task ID] [--by owner] |
 | autonomy | FL autonomy request / grant NAME... [--all] / revoke NAME / status; then FL configure --mode autonomous --apply |
 | runner | FL runner start [--runtime claude/codex] [--focus ID,ID] / stop / status (autonomous mode only; also on the dashboard) |
-| update | FL update check [--force] / apply [--to VERSION] [--dry-run] / apply --mode global (0.5 project) / adopt |
+| update | FL update check [--force] / apply [--to VERSION] [--dry-run] / apply --mode global (0.5 project) / adopt / status / auto off\|install\|patch / rollback (automatic engine updates: install.md) |
 | engine | FL version / FL vendor (copy the engine into .forgeloop/engine for CI); machine install: `forgeloop.cmd setup` in the ForgeLoop repo |
 | reshape plan | P split ID parts.json; P merge KEEP DROP; P rephase ID PHASE; P assign ID haiku/sonnet/opus; P priorities map.json |
 | MCP | FL mcp (stdio server; registered by install/update) |

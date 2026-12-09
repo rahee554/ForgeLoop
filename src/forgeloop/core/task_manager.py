@@ -177,7 +177,7 @@ def main():
         for x in args:a.add_argument(x)
         return a
     cmd('priority','id','value');cmd('status');cmd('ready');cmd('scan');cmd('validate');ls=cmd('list');ls.add_argument('--status',help='comma-separated statuses');ls.add_argument('--limit',type=int);ls.add_argument('--brief',action='store_true');ls.add_argument('--owner');cmd('show','id');cmd('onboard','file');cmd('import','file');mi=cmd('migrate-import','file');mi.add_argument('--approved',action='store_true');q=cmd('ask','question');q.add_argument('--option',action='append',help='repeat for each option');q.add_argument('--recommend',type=int,help='index of the recommended option');q.add_argument('--task',help='comma-separated task IDs waiting on it');q.add_argument('--context',help='why it matters, trade-offs');q.add_argument('--by',default='agent')
-    an=cmd('answer','id');an.add_argument('--choice',type=int);an.add_argument('--text');an.add_argument('--by',default='owner');cmd('withdraw','id','reason')
+    an=cmd('answer','id');an.add_argument('--choice',type=int);an.add_argument('--recommended',action='store_true',help='record the recommended option');an.add_argument('--text');an.add_argument('--by',default='owner');cmd('withdraw','id','reason')
     dc=cmd('decision','text');dc.add_argument('--task',help='comma-separated task IDs it answers');dc.add_argument('--by',default='agent',help='owner or agent');dc.add_argument('--topic');cmd('claim','id','owner');cmd('release','id','lease','reason');cmd('submit','id','lease','evidence');cmd('review','id','reviewer','verdict','evidence');cmd('complete','id');b=cmd('block','id','lease','reason');b.add_argument('--kind',choices=BLOCK_KINDS,default='dependency');b.add_argument('--fix',help='existing task that resolves a dependency block');cmd('unblock','id','reason');cmd('recover','id','reason');cmd('attach-dep','id','dependency');cmd('reopen','id','reason');cmd('cancel','id','reason');cmd('rephase','id','phase');cmd('assign','id','model');cmd('split','id','file');cmd('merge','keep','drop');cmd('priorities','file')
     a=p.parse_args(); c=a.cmd
     if c=='scan':result=scan()
@@ -246,6 +246,8 @@ def main():
                 event(s,'question',tasks=tids,question=qid);result['question']=qs[qid]
             elif c=='answer':
                 q=s['questions'].get(a.id);require(q,'Unknown question');require(q['status']=='open','Question already '+q['status'])
+                if getattr(a,'recommended',False):
+                    require(q.get('recommended') is not None,'This question has no recommended option');a.choice=q['recommended']
                 require(a.choice is None or 0<=a.choice<len(q['options']),'--choice must index an option')
                 text=(a.text or '').strip();chosen=q['options'][a.choice] if a.choice is not None else None
                 require(chosen or len(text)>=2,'Choose an option or write an answer')

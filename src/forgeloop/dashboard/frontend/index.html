@@ -42,6 +42,10 @@
             <input id="switcher-input" class="input" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="switcher-list" placeholder="Search projects by name or path" autocomplete="off" spellcheck="false">
           </label>
           <ul class="switcher-list" id="switcher-list" role="listbox" aria-label="Projects on this machine"></ul>
+          <div class="switcher-share">
+            <button type="button" class="btn btn-ghost" id="share-btn" aria-expanded="false" aria-controls="share-out">Share access with another machine</button>
+            <div id="share-out" class="share-out" hidden></div>
+          </div>
           <div class="switcher-foot"><span id="switcher-status" role="status"></span><span><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> move · <kbd class="kbd">Enter</kbd> open · <kbd class="kbd">Esc</kbd> close</span></div>
         </div>
       </div>

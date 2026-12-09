@@ -309,6 +309,10 @@ details.json pre { padding: 0 12px 12px; max-height: 420px; overflow: auto; font
 .sw-path { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sw-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
 .sw-empty { padding: var(--sp-5) var(--sp-3); text-align: center; color: var(--muted); font-size: var(--fs-sm); }
+.switcher-share { padding: var(--sp-3); border-top: 1px solid var(--line, #e5e5e5); display: grid; gap: var(--sp-2); }
+.share-out { display: grid; gap: var(--sp-2); }
+.share-row { display: flex; gap: var(--sp-2); align-items: center; }
+.share-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 .switcher-foot { display: flex; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; padding: 8px var(--sp-3); border-top: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font-size: var(--fs-xs); }
 .switcher-foot .kbd { margin-right: 2px; }
 

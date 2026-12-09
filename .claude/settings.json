@@ -27,28 +27,50 @@
       "Bash(python .forgeloop/fl.py project *)"
     ],
     "ask": [
-      "Bash(git commit*)",
-      "Bash(git push*)",
-      "Bash(git reset*)",
-      "Bash(git clean*)",
-      "Bash(git checkout*)",
-      "Bash(rm *)",
-      "Bash(curl *)",
-      "Bash(pip install*)",
-      "Bash(npm install*)",
-      "Read(**/.env)",
-      "Edit(**/.env)",
       "Bash(git push *)",
       "Bash(git reset *)",
       "Bash(git clean *)",
+      "Bash(curl *)",
       "Bash(wget *)",
       "Bash(npm install *)",
       "Bash(pip install *)",
       "Bash(docker *)",
       "Bash(ssh *)",
       "Bash(sudo *)",
+      "Bash(rm *)",
       "Bash(powershell *)",
-      "Bash(del *)"
+      "Bash(del *)",
+      "Read(**/.env)",
+      "Edit(**/.env)"
+    ],
+    "deny": [
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * main*)",
+      "Bash(git push * master*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean -fdx*)",
+      "Bash(git checkout -- *)",
+      "Bash(git branch -D *)",
+      "Bash(git tag *)",
+      "Bash(git merge *)",
+      "Bash(git rebase *)",
+      "Bash(rm -rf /*)",
+      "Bash(rm -rf ~*)",
+      "Bash(rm -rf ..*)",
+      "Bash(sudo *)",
+      "Bash(shutdown*)",
+      "Bash(format *)",
+      "Bash(gh release *)",
+      "Bash(npm publish*)",
+      "Bash(cargo publish*)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Edit(**/.env)",
+      "Edit(**/.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)"
     ]
   },
   "hooks": {
@@ -131,8 +153,11 @@
     ]
   },
   "env": {
-    "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "8",
+    "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "5",
     "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "2",
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "0"
-  }
+  },
+  "enabledMcpjsonServers": [
+    "forgeloop"
+  ]
 }
