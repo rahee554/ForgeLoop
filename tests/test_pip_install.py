@@ -13,6 +13,7 @@ VERSION = (REPO / 'src/forgeloop/VERSION').read_text().strip()
 def _reason():
     try:
         import setuptools, venv  # noqa: F401
+        import wheel  # noqa: F401  (bdist_wheel: older setuptools needs the wheel package)
     except ImportError as e:
         return f'{e.name} is not importable here; pip install needs it offline (--no-build-isolation)'
     return None
