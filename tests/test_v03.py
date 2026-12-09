@@ -59,7 +59,7 @@ class V03(unittest.TestCase):
         t = json.loads(self.p('show', 'FL-001'))
         self.assertTrue(t['created'] and t['started_at'] and t['submitted_at'])
 
-    def test_doctor_flags_rustpanel_style_mistakes(self):
+    def test_doctor_flags_common_setup_mistakes(self):
         (self.root / 'bool').write_text('')
         (self.root / 'AGENTS.md').write_text('Owner rule 2026-12-04: use C:\\Users\\someone\\.ssh\\key\n' + 'x' * 20000)
         st = self.root / '.claude/settings.json'; s = json.loads(st.read_text())

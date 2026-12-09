@@ -53,11 +53,18 @@ GENERIC=re.compile(r'^(work|working|run|do|implement|execute)?\s*(on\s+)?(a\s+)?
 def plan_titles():
     try:return {k:str(v.get('title') or '') for k,v in json.loads((BASE/'project/plan.json').read_text(encoding='utf-8')).get('tasks',{}).items()}
     except (OSError,ValueError,AttributeError):return {}
+WORK_RE=re.compile(r'work forgeloop task',re.I)
+_ID_RE={}
+def _id_re(k):
+    # One compiled pattern per task id, cached: compiling per call made every dashboard refresh take ~10 s on large plans.
+    p=_ID_RE.get(k)
+    if p is None:p=_ID_RE[k]=re.compile(r'(?<![\w.-])'+re.escape(k)+r'(?![\w.-])')
+    return p
 def display_label(label,titles,typ=''):
     """'<TASK-ID> <short title>' for generic spawn labels ('Work ForgeLoop task X'), looked up from the plan; real names are kept."""
     raw=(label or '').strip()
-    if raw and not GENERIC.match(raw) and not re.match(r'work forgeloop task',raw,re.I):return raw
-    ids=sorted((k for k in titles if re.search(r'(?<![\w.-])'+re.escape(k)+r'(?![\w.-])',raw)),key=len,reverse=True)
+    if raw and not GENERIC.match(raw) and not WORK_RE.match(raw):return raw
+    ids=sorted((k for k in titles if _id_re(k).search(raw)),key=len,reverse=True)
     return (ids[0]+' '+' '.join(titles[ids[0]].split()[:5])).strip() if ids else (raw if raw and not GENERIC.match(raw) else typ)
 
 def snapshot(limit=200):

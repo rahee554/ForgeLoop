@@ -1,4 +1,4 @@
-# Requirement coverage (raw-prompts.md)
+# Requirement coverage (original vision)
 
 Paths are under `src/forgeloop/` unless they start with `docs/` or the repo root. `fl` = `fl.py`.
 
