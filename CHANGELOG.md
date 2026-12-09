@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.8
+
+- **Keep every slot full:** the runner prompt tells the coordinator to launch sub-agents in parallel and refill from `answer next` as each finishes, instead of waiting for a whole batch.
+
 ## 0.6.7
 
 - **Network hub:** `fl.py hub --host 0.0.0.0 [--port N]` serves the dashboard on the LAN. Any non-loopback host requires a token on every request: the `?token=` link sets an HttpOnly cookie, or send `Authorization: Bearer`. The token is created once in `~/.forgeloop/hub-token`, and the LAN URLs are printed at start.

@@ -20,7 +20,10 @@ STOP = DIR / 'stop'
 MAX_IDLE_CYCLES = 2
 PROMPT = ('You are the ForgeLoop coordinator for this project. Read AGENTS.md and follow the project-run skill in autonomous mode. '
           'Start with `python .forgeloop/fl.py answer summary` and `python .forgeloop/fl.py answer health`. Work through ready tasks and the review '
-          'backlog with sub-agents within the quotas, with real tests and evidence. Never ask questions: decide and record a decision, '
+          'backlog with sub-agents within the quotas, with real tests and evidence. Keep every slot full: launch sub-agents in parallel '
+          '(several Agent calls in one message, run in the background), and each time one finishes run `python .forgeloop/fl.py answer next` '
+          'and launch its batch until free_slots is 0. Running tasks left by an earlier session: resume them with a new sub-agent. '
+          'Name each sub-agent `<TASK-ID> <short title>`. Never ask questions: decide and record a decision, '
           'or block with --kind owner-decision and continue. Keep going until every task is done, cancelled or blocked on the owner, '
           'then end with a short report.')
 
