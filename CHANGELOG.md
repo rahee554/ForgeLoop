@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+
+- **CI:** the offline `pip install` test now installs `setuptools` and `wheel` before running. Windows 3.10 failed with `invalid command 'bdist_wheel'`. The test skips with a clear reason when `wheel` is missing, instead of failing.
+
 ## 0.7.0
 
 - **Owner decisions:** every open question has an **Accept recommendation** button, and `fl.py project answer ID --recommended` records the recommended option without anyone picking it. The dashboard API accepts `recommended: true`. A question can only be answered once. Answered questions leave the open list at once and move into the history section; the decision is logged.
