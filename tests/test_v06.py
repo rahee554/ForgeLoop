@@ -121,5 +121,29 @@ class V06(unittest.TestCase):
         self.assertTrue(json.loads(support.fl(dest, 'doctor').stdout)['ok'])
 
 
+class SetupPrune(unittest.TestCase):
+    def test_prune_keeps_pinned_current_and_removes_rest(self):
+        with tempfile.TemporaryDirectory() as t:
+            home = Path(t) / 'home'; live = Path(t) / 'live'; gone = Path(t) / 'gone'; other = home / 'engines' / 'notes'
+            for v in ('0.6.1', '0.6.2', '0.6.3'):
+                (home / 'engines' / v / 'forgeloop').mkdir(parents=True); (home / 'engines' / v / 'forgeloop/cli.py').write_text('')
+            other.mkdir(); (other / 'keep.txt').write_text('x')  # not an engine install: untouched
+            (live / '.forgeloop').mkdir(parents=True); (live / '.forgeloop/VERSION').write_text('0.6.2\n')
+            (gone / '.forgeloop').mkdir(parents=True); (gone / '.forgeloop/VERSION').write_text('0.6.3\n'); shutil.rmtree(gone)
+            (home / 'projects.json').write_text(json.dumps({str(live): {'name': 'live'}, str(gone): {'name': 'gone'}}))
+            env = support.dev_env(FORGELOOP_HOME=str(home))
+            plain = json.loads(support.dev('setup', env=env).stdout)
+            self.assertNotIn('pruned', plain); self.assertIn('0.6.1', plain['installed'])
+            out = json.loads(support.dev('setup', '--prune', env=env).stdout)
+            self.assertEqual(out['pruned'], ['0.6.1', '0.6.3'])
+            kept = {k['version']: k['reasons'] for k in out['kept']}
+            self.assertEqual(sorted(kept), sorted(['0.6.2', support.VERSION]))
+            self.assertTrue(any('pinned by' in r for r in kept['0.6.2']))
+            self.assertIn('current', kept[support.VERSION])
+            self.assertEqual(sorted(out['installed']), sorted(['0.6.2', support.VERSION]))
+            self.assertTrue((other / 'keep.txt').is_file()); self.assertTrue((live / '.forgeloop/VERSION').is_file())
+            self.assertEqual((home / 'engines/current.txt').read_text().strip(), support.VERSION)
+
+
 if __name__ == '__main__':
     unittest.main()

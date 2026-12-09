@@ -43,23 +43,30 @@ def register(root, name, url=None):
 
 def _listening(url, root=None):
     """True only if a dashboard answers on url and, when root is given, it is that project's dashboard."""
+    return _probe(url, root)[0]
+
+
+def _probe(url, root=None):
+    """(listening, engine version the server reports or None). Servers older than 0.6.9 report no engine."""
     try:
         parts = urlsplit(url)
         with socket.create_connection((parts.hostname, parts.port), timeout=0.15):
             pass
     except (OSError, ValueError, TypeError):
-        return False
+        return False, None
     if root is None:
-        return True
+        return True, None
     try:
         import urllib.request, urllib.error
         with urllib.request.urlopen(url.rstrip('/') + '/api/identity', timeout=0.5) as r:
-            got = json.loads(r.read().decode('utf-8')).get('root')
-        return bool(got) and str(Path(got).resolve()).casefold() == str(Path(root).resolve()).casefold()
+            ident = json.loads(r.read().decode('utf-8'))
+        got, eng = ident.get('root'), ident.get('engine')
+        ok = bool(got) and str(Path(got).resolve()).casefold() == str(Path(root).resolve()).casefold()
+        return ok, (eng if ok and isinstance(eng, str) and eng else None)
     except urllib.error.HTTPError as exc:
-        return exc.code == 404  # a dashboard older than 0.5 (no /api/identity): trust the registry
+        return exc.code == 404, None  # a dashboard older than 0.5 (no /api/identity): trust the registry
     except Exception:
-        return False
+        return False, None
 
 
 def _read(p):
@@ -106,8 +113,10 @@ def projects(current=None):
             continue  # folder gone (deleted or a temp test project); `projects.py --prune` removes it for good
         url = e.get('url')
         meta = _meta(root)
-        out.append({**meta, 'key': hashlib.sha1(str(Path(root).resolve()).casefold().encode()).hexdigest()[:10], 'root': root, 'name': e.get('name') or Path(root).name, 'url': url,
-                    'online': bool(url) and _listening(url, root), 'exists': exists,
+        online, engine = _probe(url, root) if url else (False, None)
+        out.append({**meta, 'pinned': meta['version'] or None, 'engine': engine,
+                    'key': hashlib.sha1(str(Path(root).resolve()).casefold().encode()).hexdigest()[:10], 'root': root, 'name': e.get('name') or Path(root).name, 'url': url,
+                    'online': online, 'exists': exists,
                     'current': root == cur, 'seen': e.get('seen', 0)})
     out.sort(key=lambda x: (not x['current'], not x['online'], -x['seen']))
     return out

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.9
+
+- **Hub shows engine versions:** the project switcher shows each project's pinned engine and the engine its server runs (`pin 0.6.7 · engine 0.6.8` when they differ, `0.5 legacy` for old servers). `/api/identity` reports `engine`. The hub now always starts a 0.6 project through its own `.forgeloop/fl.py`, so its pin is honored even when the hub runs inside that project.
+- **`forgeloop setup --prune`:** removes installed engines that no registered project pins. Pinned, current, just-installed and running versions are always kept; output lists `pruned` and `kept` with reasons.
+- **Linux launcher:** the `forgeloop` sh shim is executable in git again, and CI runs `./forgeloop setup`, a project install and `fl.py status` on Ubuntu.
+
 ## 0.6.8
 
 - **Keep every slot full:** the runner prompt tells the coordinator to launch sub-agents in parallel and refill from `answer next` as each finishes, instead of waiting for a whole batch.

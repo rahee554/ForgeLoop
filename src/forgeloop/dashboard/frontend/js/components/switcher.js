@@ -72,12 +72,22 @@ export function countChips(p) {
   return h('span', { class: 'count-chips' }, kids.length ? kids : h('span', { class: 'muted small' }, 'idle'));
 }
 
+/** Compact engine label: "0.6.8", "pin 0.6.7 · engine 0.6.8" when they differ, "0.5 legacy" when the project has no pin or reports no engine. */
+export function engineLabel(p) {
+  const pin = p.pinned || '';
+  const eng = p.engine || '';
+  if (pin && eng) return pin === eng ? pin : `pin ${pin} · engine ${eng}`;
+  if (eng) return `engine ${eng}`;
+  if (pin) return p.online ? `pin ${pin} · legacy server` : pin;
+  return '0.5 legacy';
+}
+
 export const describeProject = (p) => {
   const c = p.summary?.counts || {};
   const pr = p.summary?.progress;
   return [p.name, p.current ? 'this dashboard' : p.online ? 'online' : 'offline', pr ? `${pr.percent}% done` : null,
     c.running ? `${c.running} running` : null, c.review ? `${c.review} in review` : null, c.blocked ? `${c.blocked} blocked` : null,
-    p.update ? `update ${p.update} available` : null, p.mode && p.mode !== 'standard' ? `${p.mode} mode` : null].filter(Boolean).join(', ');
+    `engine ${engineLabel(p)}`, p.update ? `update ${p.update} available` : null, p.mode && p.mode !== 'standard' ? `${p.mode} mode` : null].filter(Boolean).join(', ');
 };
 
 function ordered() {
@@ -104,7 +114,7 @@ function option(p, i) {
       p.current ? h('span', { class: 'pill pill-accent' }, 'current') : null,
       p.update ? h('span', { class: 'pill pill-warn' }, 'update') : null,
       p.mode && p.mode !== 'standard' ? modeBadge(p.mode) : null),
-    h('span', { class: 'sw-path' }, shortPath(p.root))),
+    h('span', { class: 'sw-path' }, shortPath(p.root), h('span', { class: 'sw-engine muted small', title: 'Pinned engine (.forgeloop/VERSION) and the engine its server runs' }, ` · ${engineLabel(p)}`))),
   h('span', { class: 'sw-side', 'aria-hidden': 'true' }, progressBar(p), countChips(p)));
 }
 

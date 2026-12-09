@@ -52,6 +52,7 @@ A 0.6 project whose pinned engine is gone uses the newest installed engine of th
 | `no engine` / `ForgeLoop engine X is not installed` from `fl.py` | the pinned engine is not under `~/.forgeloop/engines/` | in the ForgeLoop repo: `forgeloop setup` (or in the project: `python .forgeloop/fl.py vendor` for CI), then retry: JSON with `"engine"` |
 | `ForgeLoop X is not installed; using Y` | pin differs from the installed engine | `FL update apply`: `"to": "Y"` and the warning stops |
 | `doctor`: `engine-pin` | project pin differs from the running engine | `FL update apply` |
+| `~/.forgeloop/engines` keeps growing | every `setup` adds a version side by side | in the ForgeLoop repo: `forgeloop setup --prune`: JSON `"pruned"` lists removed versions, `"kept"` the pinned/current ones with reasons |
 | `forgeloop: command not found` | `~/.forgeloop/bin` not on PATH | `forgeloop setup --path` (Windows) or add the export line (Linux/macOS), open a new terminal; or use `python .forgeloop/fl.py` |
 | `Claude Code has not trusted this folder` (runner refuses, Status shows Not trusted) | no trust accepted | run `claude` in the folder once and accept the dialog; `FL runner start` then works |
 | a hook fails or `logs/hooks.log` shows `ERROR` | engine missing, or settings point to a moved launcher | `FL doctor`; `FL configure --apply` rewrites the hooks; read **Logs > Hooks** in the dashboard. Hooks never block a session |

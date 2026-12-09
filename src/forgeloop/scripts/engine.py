@@ -1,8 +1,11 @@
 """Engine installs.
 
-  setup [--path]  copy this engine to $FORGELOOP_HOME|~/.forgeloop/engines/<VERSION>/forgeloop, mark it current and write
+  setup [--path] [--prune]  copy this engine to $FORGELOOP_HOME|~/.forgeloop/engines/<VERSION>/forgeloop, mark it current and write
             ~/.forgeloop/bin/forgeloop(.cmd). Versions sit side by side; projects pick theirs via .forgeloop/fl.py.
             --path also adds the bin folder to your user PATH (Windows: user-level registry PATH); otherwise it prints how.
+            --prune then deletes engines/<version> dirs that no registered project pins (.forgeloop/VERSION of every registry
+            entry whose folder still exists). Kept always: pinned, current, just installed, running engine; vendored projects
+            still count as pinning. Output lists "pruned" and "kept" (with reasons). Nothing outside engines/<version> is touched.
   vendor          copy this engine into the project's .forgeloop/engine/forgeloop (CI, cloud agents, no global install)
   version         engine version and path, project pin
 """
@@ -50,7 +53,40 @@ def add_to_path(b):
     return 'Added to your user PATH. Open a new terminal to use `forgeloop`.'
 
 
-def setup(add_path=False):
+def prune(h, keep_now):
+    """Delete installed engines/<version> dirs that no registered project pins. Always keeps pinned, current and just-installed
+    versions (and the engine running this code). Vendored projects still count as pinning: when unsure, keep."""
+    from forgeloop.core import registry
+    eng = (h / 'engines').resolve()
+    why = {keep_now: ['just installed']}
+    cur = (h / 'engines/current.txt').read_text(encoding='utf-8').strip() if (h / 'engines/current.txt').is_file() else ''
+    if cur:
+        why.setdefault(cur, []).append('current')
+    for root in registry._load():
+        if not Path(root, '.forgeloop').is_dir():
+            continue  # folder gone: does not pin
+        try:
+            pin = Path(root, '.forgeloop/VERSION').read_text(encoding='utf-8').strip()
+        except OSError:
+            continue
+        if pin:
+            why.setdefault(pin, []).append('pinned by ' + str(root) + (' (vendored too)' if Path(root, '.forgeloop/engine').is_dir() else ''))
+    pruned, kept = [], []
+    for d in sorted(eng.iterdir()) if eng.is_dir() else []:
+        if d.is_symlink() or not d.is_dir() or not (d / 'forgeloop/cli.py').is_file():
+            continue  # not an engine install: never touch
+        reasons = list(why.get(d.name, []))
+        if ENGINE.is_relative_to(d.resolve()):
+            reasons.append('running engine')
+        if reasons:
+            kept.append({'version': d.name, 'reasons': reasons})
+        elif d.resolve().parent == eng:
+            shutil.rmtree(d)
+            pruned.append(d.name)
+    return {'pruned': pruned, 'kept': kept}
+
+
+def setup(add_path=False, do_prune=False):
     h = home(); dest = h / 'engines' / VERSION / 'forgeloop'
     copy_engine(dest)
     src = ENGINE.parent.parent if ENGINE.parent.name == 'src' and (ENGINE.parent.parent / 'pyproject.toml').is_file() else None
@@ -71,6 +107,9 @@ def setup(add_path=False):
         pass
     installed = sorted(p.parent.name for p in (h / 'engines').glob('*/forgeloop') if (p / 'cli.py').is_file())
     out = {'engine': str(dest), 'version': VERSION, 'current': VERSION, 'installed': installed, 'bin': str(b), 'on_path': on_path(b)}
+    if do_prune:
+        out.update(prune(h, VERSION))
+        out['installed'] = sorted(p.parent.name for p in (h / 'engines').glob('*/forgeloop') if (p / 'cli.py').is_file())
     if add_path:
         out['path'] = add_to_path(b)
         out['next'] = 'forgeloop install <project> --apply (in a new terminal)'
@@ -93,7 +132,7 @@ def vendor():
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else 'version'
     if cmd == 'setup':
-        out = setup('--path' in sys.argv[2:])
+        out = setup('--path' in sys.argv[2:], '--prune' in sys.argv[2:])
     elif cmd == 'vendor':
         out = vendor()
     elif cmd == 'version':

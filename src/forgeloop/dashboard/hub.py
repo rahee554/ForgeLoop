@@ -47,7 +47,14 @@ def ensure(p):
         flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
         # 0.6+: the project's own launcher (its pinned engine); older projects: their own server.py
         legacy = root / '.forgeloop/dashboard/server.py'
-        argv = [sys.executable, str(legacy), '--port', '0', '--no-browser'] if legacy.is_file() and not (root / '.forgeloop/fl.py').is_file()             else cli_argv('dashboard', '--port', '0', '--no-browser', root=root)
+        launcher = root / '.forgeloop/fl.py'
+        if launcher.is_file():
+            # always the project's own launcher, even when this hub runs inside that project (cli_argv would use the hub's engine)
+            argv = [sys.executable, str(launcher), 'dashboard', '--port', '0', '--no-browser']
+        elif legacy.is_file():
+            argv = [sys.executable, str(legacy), '--port', '0', '--no-browser']
+        else:
+            argv = cli_argv('dashboard', '--port', '0', '--no-browser', root=root)
         subprocess.Popen(argv, cwd=root, env=cli_env(root), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags, start_new_session=os.name != 'nt')
         for _ in range(60):
             time.sleep(0.25)

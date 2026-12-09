@@ -224,7 +224,8 @@ class Handler(BaseHTTPRequestHandler):
         if host not in allowed:self.send_error(403);return
         path=urlsplit(self.path).path
         if path=='/api/identity':  # lets the registry confirm which project answers on a port
-            body=json.dumps({'root':str(ROOT)}).encode();self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
+            from forgeloop.paths import VERSION as _engine_version
+            body=json.dumps({'root':str(ROOT),'engine':_engine_version}).encode();self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
         try:
             if path=='/api/events':
                 self.send_response(200);self.send_header('Content-Type','text/event-stream');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();last=None

@@ -18,5 +18,17 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -s tests -v
+      - name: Launcher smoke test (sh shims)
+        if: runner.os == 'Linux'
+        shell: sh
+        run: |
+          set -e
+          export FORGELOOP_HOME="$RUNNER_TEMP/flhome"
+          proj="$RUNNER_TEMP/proj"; mkdir -p "$proj"
+          ./forgeloop setup
+          cd "$proj"
+          "$FORGELOOP_HOME/bin/forgeloop" install . --apply
+          python3 .forgeloop/fl.py status
+          "$FORGELOOP_HOME/bin/forgeloop" version
       - uses: actions/setup-node@v4
       - run: node -e "const fs=require('fs'),p=require('path'),{execFileSync}=require('child_process');const w=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?w(p.join(d,e.name)):e.name.endsWith('.js')?[p.join(d,e.name)]:[]);for(const f of w('src/forgeloop/dashboard/frontend'))execFileSync(process.execPath,['--check',f],{stdio:'inherit'})"
