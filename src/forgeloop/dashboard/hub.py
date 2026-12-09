@@ -3,10 +3,11 @@
 Each project still runs its own small server (its own ForgeLoop version, plan, locks and token) on a private
 port chosen by the OS. The hub starts it on demand and proxies to it; people only ever use the hub's port.
 """
-import argparse, hashlib, http.client, json, os, select, socket, subprocess, sys, threading, time, webbrowser
+import argparse, hashlib, hmac, secrets, http.client, json, os, select, socket, subprocess, sys, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
+from http.cookies import SimpleCookie
 
 HERE = Path(__file__).resolve()
 sys.path[:0] = [str(HERE.parents[2]), str(HERE.parents[1] / 'core'), str(HERE.parent)]
@@ -70,8 +71,24 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
 
     def _host_ok(self):
+        token = getattr(self.server, 'token', None)
+        if token:
+            # Network mode: every request needs the token (query once, then the cookie it sets, or a Bearer header).
+            q = parse_qs(urlsplit(self.path).query).get('token', [''])[0]
+            c = SimpleCookie(self.headers.get('Cookie', '')).get('fl_hub')
+            auth = self.headers.get('Authorization', '')
+            ok = any(hmac.compare_digest(v, token) for v in (q, c.value if c else '', auth[7:] if auth.startswith('Bearer ') else '') if v)
+            if ok and q:
+                self._set_cookie = f'fl_hub={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000'
+            return ok
         port = self.server.server_port
         return self.headers.get('Host', '') in (f'127.0.0.1:{port}', f'localhost:{port}')
+
+    def end_headers(self):
+        c = getattr(self, '_set_cookie', None)
+        if c:
+            self.send_header('Set-Cookie', c); self._set_cookie = None
+        super().end_headers()
 
     def _json(self, code, data):
         body = json.dumps(data).encode()
@@ -193,16 +210,44 @@ def running(port):
         return False
 
 
-def main(root=None, port=8765, browser=True):
+def hub_token():
+    """Persistent token for network mode, in FORGELOOP_HOME/hub-token (created once, owner-readable)."""
+    f = Path(os.environ.get('FORGELOOP_HOME') or Path.home() / '.forgeloop') / 'hub-token'
+    if f.is_file() and f.read_text().strip():
+        return f.read_text().strip()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    t = secrets.token_urlsafe(24); f.write_text(t)
+    try:
+        os.chmod(f, 0o600)
+    except OSError:
+        pass
+    return t
+
+
+def lan_ips():
+    try:
+        return sorted({i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET) if not i[4][0].startswith('127.')})
+    except OSError:
+        return []
+
+
+def main(root=None, port=8765, browser=True, host='127.0.0.1'):
     from forgeloop.paths import ROOT
     root = Path(root or ROOT).resolve()
     url = f'http://127.0.0.1:{port}/p/{key_of(root)}/'
-    if running(port):
+    network = host not in ('127.0.0.1', 'localhost', '::1')
+    if not network and running(port):
         print('ForgeLoop hub already running: ' + url, flush=True)
         if browser:
             webbrowser.open(url)
         return 0
-    srv = Hub(('127.0.0.1', port), Handler); srv.current = root
+    srv = Hub((host, port), Handler); srv.current = root
+    if network:
+        # Anyone who can reach this port could start unattended agents: require a token for every request.
+        srv.token = hub_token()
+        url += f'?token={srv.token}'
+        for ip in lan_ips():
+            print(f'ForgeLoop hub (network): http://{ip}:{port}/p/{key_of(root)}/?token={srv.token}', flush=True)
     print('ForgeLoop hub: ' + url, flush=True)
     if browser:
         threading.Timer(0.6, webbrowser.open, [url]).start()
@@ -214,5 +259,5 @@ def main(root=None, port=8765, browser=True):
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('--port', type=int, default=8765); ap.add_argument('--no-browser', action='store_true')
-    a = ap.parse_args(); raise SystemExit(main(port=a.port, browser=not a.no_browser))
+    ap = argparse.ArgumentParser(); ap.add_argument('--port', type=int, default=8765); ap.add_argument('--no-browser', action='store_true'); ap.add_argument('--host', default='127.0.0.1')
+    a = ap.parse_args(); raise SystemExit(main(port=a.port, browser=not a.no_browser, host=a.host))

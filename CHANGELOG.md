@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.7
+
+- **Network hub:** `fl.py hub --host 0.0.0.0 [--port N]` serves the dashboard on the LAN. Any non-loopback host requires a token on every request: the `?token=` link sets an HttpOnly cookie, or send `Authorization: Bearer`. The token is created once in `~/.forgeloop/hub-token`, and the LAN URLs are printed at start.
+- **Fix:** `fl.py hub --help` / `dashboard --help` print help instead of starting a server.
+
 ## 0.6.6
 
 - **`runner start --bypass on|off`:** an owner opt-in, saved as `runner.bypass_permissions` in environment.json. Unattended Claude runs use `--permission-mode bypassPermissions`, and Codex runs `--dangerously-bypass-approvals-and-sandbox`. Deny rules and hooks still apply.
