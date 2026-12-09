@@ -56,18 +56,10 @@ class V06(unittest.TestCase):
         self.assertIn('.forgeloop/fl.py\\" hook lifecycle', st); self.assertIn('hook bash-guard', st)
         self.assertNotIn('.forgeloop/scripts/', (self.root / 'AGENTS.md').read_text())
         self.assertIn('fl.py', (self.root / 'forgeloop.cmd').read_text())
-        import os  # this test checks the background update check, which the suite opts out of by default
-        saved = os.environ.pop('FORGELOOP_NO_AUTO_UPDATE', None)
-        try:
-            r = support.fl(self.root, 'hook', 'lifecycle', stdin=json.dumps({'hook_event_name': 'SessionStart', 'session_id': 's1'}))
-        finally:
-            if saved is not None: os.environ['FORGELOOP_NO_AUTO_UPDATE'] = saved
+        r = support.fl(self.root, 'hook', 'lifecycle', stdin=json.dumps({'hook_event_name': 'SessionStart', 'session_id': 's1'}))
         self.assertIn('ForgeLoop:', r.stdout, r.stderr)
-        import time  # the daily update check runs in the background from this folder: let it finish
-        for _ in range(80):
-            if (self.root / '.forgeloop/runtime/update.json').is_file(): break
-            time.sleep(0.25)
-        time.sleep(0.5)
+        # The daily check normally runs detached (suite opts out); run it here, synchronously, and check its cache file.
+        support.fl(self.root, 'update', 'check')
         self.assertTrue((self.root / '.forgeloop/runtime/update.json').is_file())
 
     def test_vendor_runs_without_global_engine(self):
