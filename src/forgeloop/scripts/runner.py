@@ -12,6 +12,7 @@ import argparse, json, os, shutil, signal, subprocess, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'core'))
 from project import ROOT, ENV, load, read
+import runnerchat
 from forgeloop.paths import cli_argv, cli_env
 
 DIR = ROOT / '.forgeloop/runtime/runner'
@@ -72,10 +73,10 @@ def work_left(s):
     return len(ready), len(review), len(running)
 
 
-def command(runtime, focus=''):
+def command(runtime, focus='', extra=''):
     # Unattended runs load only the project's settings: personal user-level hooks (remote approval, session sharing)
     # can wait for a person forever and would stall a headless session before it starts.
-    prompt = PROMPT + (f' Start with these tasks first: {focus}.' if focus else '')
+    prompt = PROMPT + (f' Start with these tasks first: {focus}.' if focus else '') + extra
     bypass = bypass_enabled()
     if runtime == 'codex':
         exe = shutil.which('codex')
@@ -121,6 +122,11 @@ def status():
     s = read(); r, v, n = work_left(s)
     st['work'] = {'ready': r, 'review': v, 'running': n}
     st['mode'] = load(ENV).get('mode')
+    try:
+        import runnersession
+        st['session'] = runnersession.info(DIR, alive, ROOT / '.forgeloop')
+    except Exception:
+        st['session'] = {'alive': False, 'session_id': None, 'model': 'haiku'}
     st['trusted'], st['trust_note'] = trusted(st.get('runtime') or 'claude')
     return st
 
@@ -171,12 +177,67 @@ def start(runtime, focus=''):
 
 def stop():
     st = _read(); DIR.mkdir(parents=True, exist_ok=True); STOP.write_text('stop')
+    if st.get('runtime', 'claude') == 'claude':  # graceful: the supervisor closes the session's stdin, then kills after its timeout
+        for _ in range(60):
+            if not alive(st.get('supervisor_pid')):
+                break
+            time.sleep(0.5)
     kill_tree(st.get('agent_pid')); kill_tree(st.get('supervisor_pid'))
     st.update(state='stopped', stopped=time.time(), supervisor_pid=None, agent_pid=None); _write(st)
     return status()
 
 
+CONTINUE = ('Continue: run `python .forgeloop/fl.py answer next`, launch the next batch of sub-agents and keep every slot full. '
+            'End with a short report when nothing is left.')
+
+
+def supervise_session(focus=''):
+    """Claude: one persistent session. Owner messages from the inbox are written to its stdin; stop closes stdin gracefully."""
+    import runnersession as rs
+    st = _read(); forge = ROOT / '.forgeloop'
+    resume = rs.read_session(DIR).get('session_id')
+    msgs = runnerchat.pending(DIR)
+    text = PROMPT + (f' Start with these tasks first: {focus}.' if focus else '') + runnerchat.prompt_block(msgs)
+    log = DIR / f"run-{time.strftime('%Y%m%d-%H%M%S')}.log"
+    env = {**os.environ, 'FORGELOOP_MODE': 'autonomous', 'FORGELOOP_RUNNER': '1'}
+    s = rs.Session(DIR, rs.build_command(shutil.which('claude'), rs.read_model(forge), resume, bypass_enabled()), ROOT, env, log)
+    s.start(text)
+    if msgs:
+        runnerchat.mark_delivered(DIR, [m['id'] for m in msgs])
+    st.update(state='running', log=str(log), cycles=1, agent_pid=s.p.pid, cycle_started=time.time()); _write(st)
+    before = read().get('revision'); idle = 0; seen = 0
+    while not STOP.exists() and s.alive():
+        time.sleep(0.5)
+        try:
+            for m in runnerchat.pending(DIR):
+                if s.send(m['text']):
+                    runnerchat.mark_delivered(DIR, [m['id']])
+        except Exception:
+            pass
+        if s.turns_done > seen:
+            seen = s.turns_done
+            r, v, _ = work_left(read())
+            if not r and not v:
+                st.update(state='finished', reason='no ready or review work left (the rest is done, cancelled or blocked on the owner)'); break
+            idle = idle + 1 if read().get('revision') == before else 0
+            before = read().get('revision')
+            if idle >= MAX_IDLE_CYCLES:
+                st.update(state='paused', reason=f'{idle} turns without plan progress; check the log and blockers'); break
+            if not runnerchat.pending(DIR):
+                st['cycles'] = st.get('cycles', 1) + 1; s.send(CONTINUE)
+    stopped = STOP.exists()
+    s.close()
+    st.update(agent_pid=None, last_exit=s.p.returncode, last_cycle_seconds=round(time.time() - st['cycle_started']))
+    if stopped:
+        st.update(state='stopped', reason='stopped by request')
+    elif st.get('state') == 'running':
+        st.update(state='stopped', reason='the session ended')
+    st.update(supervisor_pid=None, ended=time.time()); _write(st)
+
+
 def supervise(runtime, focus=''):
+    if runtime == 'claude':
+        return supervise_session(focus)
     st = _read(); idle = 0
     while not STOP.exists():
         s = read(); before = s.get('revision'); r, v, _ = work_left(s)
@@ -185,13 +246,26 @@ def supervise(runtime, focus=''):
         st['cycles'] = st.get('cycles', 0) + 1
         log = DIR / f"run-{time.strftime('%Y%m%d-%H%M%S')}.log"
         st.update(state='running', log=str(log), cycle_started=time.time()); _write(st)
+        try:
+            msgs = runnerchat.pending(DIR); extra = runnerchat.prompt_block(msgs)
+        except Exception:
+            msgs, extra = [], ''
+        if msgs:
+            try:
+                runnerchat.mark_delivered(DIR, [m['id'] for m in msgs])
+            except Exception:
+                extra = ''
         with open(log, 'w', encoding='utf-8') as out:
             env = {**os.environ, 'FORGELOOP_MODE': 'autonomous', 'FORGELOOP_RUNNER': '1'}
-            p = subprocess.Popen(command(runtime, focus if st['cycles'] == 1 else ''), cwd=ROOT, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=env,
+            p = subprocess.Popen(command(runtime, focus if st['cycles'] == 1 else '', extra), cwd=ROOT, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=env,
                                  creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             st['agent_pid'] = p.pid; _write(st)
             code = p.wait()
         st.update(agent_pid=None, last_exit=code, last_cycle_seconds=round(time.time() - st['cycle_started']))
+        try:
+            runnerchat.add_agent_reply(DIR, log, st['cycles'], code)
+        except Exception:
+            pass
         idle = idle + 1 if read().get('revision') == before else 0
         if idle >= MAX_IDLE_CYCLES:
             st.update(state='paused', reason=f'{idle} cycles without plan progress; check the log and blockers'); break

@@ -2,6 +2,7 @@
 import hashlib, json, os, shutil, signal, socket, subprocess, sys, tempfile, time, unittest, urllib.request
 from pathlib import Path
 import support
+support.require_full()  # slow end-to-end: set FORGELOOP_FULL_TESTS=1 to run
 
 STUB = '''import argparse, json, os, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

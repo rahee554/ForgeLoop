@@ -2,6 +2,7 @@
 import base64, hashlib, json, os, select, socket, subprocess, sys, tempfile, time, unittest, urllib.error, urllib.request
 from pathlib import Path
 import support
+support.require_full()  # slow end-to-end: set FORGELOOP_FULL_TESTS=1 to run
 
 sys.path.insert(0, str(support.ENGINE / 'dashboard'))
 import wsproto

@@ -2,6 +2,7 @@
 import io, json, shutil, subprocess, sys, tarfile, tempfile, unittest
 from pathlib import Path
 import support
+support.require_full()  # slow end-to-end: set FORGELOOP_FULL_TESTS=1 to run
 
 LEGACY_REF = '42c044e'  # ForgeLoop 0.5.1, engine code inside .forgeloop/
 

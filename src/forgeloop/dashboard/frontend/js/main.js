@@ -22,10 +22,14 @@ import status from './pages/status.js';
 import tests from './pages/tests.js';
 import logs from './pages/logs.js';
 import lessons from './pages/lessons.js';
+import runnerPage from './pages/runner.js';
+import settingsPage from './pages/settings.js';
+import { initHeaderbar } from './components/headerbar.js';
 
 const PAGES = [
   { id: 'overview', label: 'Overview', render: overview },
   { id: 'autonomous', label: 'Autonomous', render: autonomous, icon: 'bolt', count: (s, d) => d.openQuestions.length + d.needsYou.length, tone: 'danger', countLabel: 'items waiting on you', live: (s) => !!s.runner?.running },
+  { id: 'runner', label: 'Runner', render: runnerPage, icon: 'bolt', live: (s) => !!s.runner?.running },
   { id: 'decisions', label: 'Owner decisions', render: decisions, count: (s, d) => d.openQuestions.length, tone: 'danger', icon: 'user', countLabel: 'open questions' },
   { id: 'blockers', label: 'Blockers', render: blockers, count: (s, d) => d.blocked.length, tone: 'danger', countLabel: 'blocked tasks' },
   { id: 'board', label: 'Board', render: board, count: (s, d) => d.openCount },
@@ -39,6 +43,7 @@ const PAGES = [
   { id: 'lessons', label: 'Lessons', render: lessons, count: (s) => s.lessons?.summary?.total || 0, countLabel: 'lessons' },
   { id: 'status', label: 'Status', render: status },
   { id: 'workspace', label: 'Workspace', render: workspace },
+  { id: 'settings', label: 'Settings', render: settingsPage },
 ];
 const POLL_MS = 15000;
 const RUNNING_POLL_MS = 3000;
@@ -202,6 +207,7 @@ function init() {
   $('.skip').addEventListener('click', (e) => { e.preventDefault(); $('#content').focus(); });
 
   initSwitcher({ post, toast });
+  initHeaderbar();
   initDrawer(() => { if (app.route.task) location.hash = href(app.route.page); });
   window.addEventListener('hashchange', () => {
     app.route = parseRoute();

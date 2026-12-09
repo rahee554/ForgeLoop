@@ -56,6 +56,7 @@ def main():
     ap.add_argument('--all-agents', action='store_true', help='copy every agent and skill, not only the ones matching the project')
     ap.add_argument('--tags', default='', help='extra comma-separated tags, e.g. web-ui,database')
     ap.add_argument('--vendored', action='store_true', help='also copy the engine into .forgeloop/engine (no global install needed)')
+    ap.add_argument('--no-trust', action='store_true', help='do not mark the folder trusted in the Claude Code config (--apply trusts it by default, so the runner can use the granted permissions)')
     a = ap.parse_args(); dest = Path(a.destination).resolve()
     if not dest.is_dir(): sys.exit('Choose an existing project directory')
     if (dest / '.forgeloop/scripts/project.py').is_file() and not (dest / '.forgeloop/fl.py').is_file():
@@ -143,6 +144,11 @@ def main():
     if gen_settings:
         r = subprocess.run([*boot_argv(), 'configure', '--apply'], cwd=dest, env={**os.environ, 'FORGELOOP_PROJECT': str(dest)}, capture_output=True, text=True)
         if r.returncode: print('Settings not generated: ' + (r.stderr or r.stdout)[-400:], file=sys.stderr); return 1
+    if not a.no_trust:
+        sys.path.insert(0, str(ENGINE.parent))
+        from forgeloop.core.trust import accept_trust
+        t = accept_trust(dest)
+        print('Claude Code trust: ' + ('accepted for this folder' + (f' (backup: {t["backup"]})' if t.get('changed') else ' (already accepted)') if t['ok'] else t['reason']))
     harness.record(dest, ENGINE, [r for r, s in items.items() if (dest / r).is_file() and sha(dest / r) == sha(s)])
     print('Installed ForgeLoop ' + VERSION + '. Next: the AI runs project-onboard, which writes project-specific agents for needs the copied ones do not cover. '
           'Run `python .forgeloop/fl.py doctor`. Existing user files were not overwritten.')

@@ -28,20 +28,65 @@ def assert_test_gate(s,t):
         require(x['runs'] and x['runs'][-1]['status']=='pass','Required test not passing: '+x['id'])
         run=x['runs'][-1];require(run['fingerprint']==digest(x['paths']),'Test stale: '+x['id'])
         # Every required test must run after the latest submitted evidence or task claim is not sufficient.
-        require(run['at']>=t.get('started_at',''),'Test predates task claim: '+x['id'])
+        require(run['at']>=t.get('started_at',''),'Test predates task claim: '+x['id']+'. Claim the task, then run `quality run '+x['id']+'` again, then complete')
 def register(s,x):
     require(ID.fullmatch(x['id']),'Invalid test ID');require(x['id'] not in s['tests'],'Duplicate test')
     require(x['tasks'] and all(t in s['tasks'] for t in x['tasks']),'Unknown linked task')
     require(isinstance(x['argv'],list) and x['argv'] and all(isinstance(z,str) and z for z in x['argv']),'argv required')
     require(x['paths'] and all(isinstance(z,str) for z in x['paths']),'Explicit fingerprint files required');digest(x['paths'])
     s['tests'][x['id']]={**x,'required':x.get('required',True),'runs':[]};event(s,'test-register',test=x['id'])
+LOCK=LOG/'test.lock'
+def lock_info():
+    try:return json.loads(LOCK.read_text(encoding='utf-8'))
+    except (OSError,ValueError):return None
+def alive(pid):
+    if not pid:return False
+    if os.name=='nt':
+        out=subprocess.run(['tasklist','/FI',f'PID eq {int(pid)}','/NH'],capture_output=True,text=True,check=False).stdout
+        return str(int(pid)) in out
+    try:os.kill(int(pid),0);return True
+    except OSError:return False
+def acquire_lock(testid):
+    # One test run at a time across agents: reviewers that do not test never take it.
+    LOG.mkdir(exist_ok=True)
+    for _ in range(2):
+        try:
+            fd=os.open(LOCK,os.O_CREAT|os.O_EXCL|os.O_WRONLY)
+            with os.fdopen(fd,'w',encoding='utf-8') as f:json.dump({'test':testid,'pid':os.getpid(),'child':None,'started':now()},f)
+            return
+        except FileExistsError:
+            info=lock_info() or {}
+            if not alive(info.get('child')) and not alive(info.get('pid')):LOCK.unlink(missing_ok=True);continue
+            require(False,f"Another test run holds the lock: {info.get('test')} (pid {info.get('child')}). Wait for it, or run `quality stop` to stop that run")
+    require(False,'Could not take the test lock; retry')
+def set_lock_child(pid):
+    info=lock_info() or {};info['child']=pid
+    LOCK.write_text(json.dumps(info),encoding='utf-8')
+def release_lock():
+    if (lock_info() or {}).get('pid')==os.getpid():LOCK.unlink(missing_ok=True)
+def stop_run():
+    info=lock_info()
+    if not info or not info.get('child'):return {'stopped':False,'reason':'no test run recorded by ForgeLoop'}
+    pid=int(info['child'])
+    if alive(pid):
+        if os.name=='nt':subprocess.run(['taskkill','/T','/F','/PID',str(pid)],capture_output=True,check=False)
+        else:os.kill(pid,9)
+    LOCK.unlink(missing_ok=True)
+    return {'stopped':True,'test':info.get('test'),'pid':pid}
 def run_test(testid):
     x=read()['tests'][testid];fp=digest(x['paths']);LOG.mkdir(exist_ok=True);name='test-'+uuid.uuid4().hex+'.log';start=time.monotonic();status='fail';rc=None
-    with (LOG/name).open('wb') as f:
-        try:
-            # Never run arbitrary test commands from dashboard. CLI invocation is intentional.
-            result=subprocess.run(x['argv'],cwd=ROOT,stdout=f,stderr=subprocess.STDOUT,timeout=load(ENV)['testing']['timeout_seconds'],shell=False);rc=result.returncode;status='pass' if rc==0 else 'fail'
-        except (OSError,subprocess.TimeoutExpired) as exc:f.write(('\n'+type(exc).__name__).encode());status='error'
+    limit=load(ENV)['testing']['timeout_seconds']
+    acquire_lock(testid)
+    try:
+        with (LOG/name).open('wb') as f:
+            try:
+                # Never run arbitrary test commands from dashboard. CLI invocation is intentional.
+                proc=subprocess.Popen(x['argv'],cwd=ROOT,stdout=f,stderr=subprocess.STDOUT,shell=False);set_lock_child(proc.pid)
+                try:rc=proc.wait(timeout=limit)
+                except subprocess.TimeoutExpired:proc.kill();proc.wait();raise
+                status='pass' if rc==0 else 'fail'
+            except (OSError,subprocess.TimeoutExpired) as exc:f.write(('\n'+type(exc).__name__).encode());status='error'
+    finally:release_lock()
     if fp!=digest(x['paths']):status='stale'
     run={'id':name.removesuffix('.log'),'at':now(),'status':status,'exit_code':rc,'seconds':round(time.monotonic()-start,3),'fingerprint':fp,'log':name}
     with transaction() as s:
@@ -118,22 +163,30 @@ def clean_logs(apply=False):
     return {'applied':apply,'files':candidates,'retention_days':days}
 def main():
     a=argparse.ArgumentParser();sub=a.add_subparsers(dest='cmd',required=True)
-    for name,args in {'register':['file'],'run':['id'],'snapshot':['id','paths'],'commit':['ids','message'],'cleanup-backups':[],'clean-logs':[],'status':[]}.items():
+    for name,args in {'register':['file'],'run':['id'],'snapshot':['id','paths'],'commit':['ids','message'],'cleanup-backups':[],'clean-logs':[],'status':[],'stop':[]}.items():
         p=sub.add_parser(name)
         for k in args:p.add_argument(k,nargs='+' if k=='paths' else None)
         if name=='clean-logs':p.add_argument('--apply',action='store_true')
+        if name=='run':p.add_argument('--background',action='store_true',help='start the run detached and return at once; check with `status`')
     x=a.parse_args()
     if x.cmd=='register':
         with transaction() as s:register(s,load(Path(x.file)))
         result={'ok':True}
+    elif x.cmd=='run' and x.background:
+        # Detached child takes the same lock, so a second background or foreground run is refused while this one works.
+        LOG.mkdir(exist_ok=True);out=(LOG/('bg-'+x.id+'-'+uuid.uuid4().hex[:8]+'.out')).open('wb')
+        flags=0x00000008|0x00000200 if os.name=='nt' else 0
+        child=subprocess.Popen([sys.executable,str(Path(__file__).resolve()),'run',x.id],cwd=ROOT,stdout=out,stderr=subprocess.STDOUT,creationflags=flags,start_new_session=(os.name!='nt'))
+        result={'started':True,'test':x.id,'pid':child.pid,'output':out.name}
     elif x.cmd=='run':result=run_test(x.id)
+    elif x.cmd=='stop':result=stop_run()
     elif x.cmd=='snapshot':result={'backup':snapshot(x.id,x.paths)}
     elif x.cmd=='commit':result={'sha':commit(x.ids.split(','),x.message)}
     elif x.cmd=='cleanup-backups':result=cleanup_backups()
     elif x.cmd=='clean-logs':result=clean_logs(x.apply)
     else:
-        s=read();result={k:s[k] for k in ('tests','commits','backups')}
-    print(json.dumps(result,indent=2));return 1 if x.cmd=='run' and result['status']!='pass' else 0
+        s=read();result={k:s[k] for k in ('tests','commits','backups')};result['running_test']=lock_info()
+    print(json.dumps(result,indent=2));return 1 if x.cmd=='run' and result.get('status',None)!='pass' and 'status' in result else 0
 if __name__=='__main__':
     try:sys.exit(main())
     except (ValueError,OSError,KeyError,TypeError) as e:print('ERROR: '+str(e),file=sys.stderr);sys.exit(1)

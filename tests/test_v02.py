@@ -1,5 +1,6 @@
 import json, os, shutil, subprocess, sys, tempfile, unittest, urllib.request
 import support
+support.require_full()  # slow end-to-end: set FORGELOOP_FULL_TESTS=1 to run
 from pathlib import Path
 class V02(unittest.TestCase):
     def setUp(self):

@@ -38,6 +38,32 @@ def read():
     for key in ('tests','commits','backups','findings','questions'):s.setdefault(key,initial()[key])
     for t in s['tasks'].values():t.setdefault('priority',50)
     return s
+def archived_events():
+    """Events pruned from the plan (see event()) are kept as JSON lines in project/history."""
+    out = []
+    for f in sorted((P / 'project/history').glob('events-*.jsonl')):
+        out += [json.loads(l) for l in f.read_text(encoding='utf-8').splitlines() if l.strip()]
+    return out
+
+def audit(s):
+    """Read-only check of done tasks against the event log (live plus archive). Nothing is changed."""
+    seen, evs = set(), []
+    for e in archived_events() + s.get('events', []):  # the archive and the live log can overlap at the boundary
+        k = json.dumps(e, sort_keys=True)
+        if k not in seen:
+            seen.add(k); evs.append(e)
+    completes, reopens = {}, {}
+    for e in evs:
+        if e.get('task') and e.get('action') == 'complete': completes[e['task']] = completes.get(e['task'], 0) + 1
+        if e.get('task') and e.get('action') == 'reopen': reopens[e['task']] = reopens.get(e['task'], 0) + 1
+    done = [t['id'] for t in s['tasks'].values() if t['status'] == 'done']
+    return {'done': len(done), 'events_scanned': len(evs),
+            'completed_more_than_once': sorted(k for k, v in completes.items() if v > 1),
+            'done_without_completion_event': sorted(i for i in done if i not in completes),
+            'reopened_then_done': sorted(i for i in done if reopens.get(i)),
+            'reopen_events': sum(reopens.values()),
+            'note': 'done_without_completion_event is expected for tasks imported as done before the event log existed; check their evidence.'}
+
 @contextlib.contextmanager
 def transaction():
     # SQLite serializes writers and releases the lock automatically on process exit.
@@ -176,14 +202,15 @@ def main():
         a=sub.add_parser(n)
         for x in args:a.add_argument(x)
         return a
-    cmd('priority','id','value');cmd('status');cmd('ready');cmd('scan');cmd('validate');ls=cmd('list');ls.add_argument('--status',help='comma-separated statuses');ls.add_argument('--limit',type=int);ls.add_argument('--brief',action='store_true');ls.add_argument('--owner');cmd('show','id');cmd('onboard','file');cmd('import','file');mi=cmd('migrate-import','file');mi.add_argument('--approved',action='store_true');q=cmd('ask','question');q.add_argument('--option',action='append',help='repeat for each option');q.add_argument('--recommend',type=int,help='index of the recommended option');q.add_argument('--task',help='comma-separated task IDs waiting on it');q.add_argument('--context',help='why it matters, trade-offs');q.add_argument('--by',default='agent')
+    cmd('priority','id','value');cmd('status');cmd('audit');cmd('ready');cmd('scan');cmd('validate');ls=cmd('list');ls.add_argument('--status',help='comma-separated statuses');ls.add_argument('--limit',type=int);ls.add_argument('--brief',action='store_true');ls.add_argument('--owner');cmd('show','id');cmd('onboard','file');cmd('import','file');mi=cmd('migrate-import','file');mi.add_argument('--approved',action='store_true');q=cmd('ask','question');q.add_argument('--option',action='append',help='repeat for each option');q.add_argument('--recommend',type=int,help='index of the recommended option');q.add_argument('--task',help='comma-separated task IDs waiting on it');q.add_argument('--context',help='why it matters, trade-offs');q.add_argument('--by',default='agent')
     an=cmd('answer','id');an.add_argument('--choice',type=int);an.add_argument('--recommended',action='store_true',help='record the recommended option');an.add_argument('--text');an.add_argument('--by',default='owner');cmd('withdraw','id','reason')
-    dc=cmd('decision','text');dc.add_argument('--task',help='comma-separated task IDs it answers');dc.add_argument('--by',default='agent',help='owner or agent');dc.add_argument('--topic');cmd('claim','id','owner');cmd('release','id','lease','reason');cmd('submit','id','lease','evidence');cmd('review','id','reviewer','verdict','evidence');cmd('complete','id');b=cmd('block','id','lease','reason');b.add_argument('--kind',choices=BLOCK_KINDS,default='dependency');b.add_argument('--fix',help='existing task that resolves a dependency block');cmd('unblock','id','reason');cmd('recover','id','reason');cmd('attach-dep','id','dependency');cmd('reopen','id','reason');cmd('cancel','id','reason');cmd('rephase','id','phase');cmd('assign','id','model');cmd('split','id','file');cmd('merge','keep','drop');cmd('priorities','file')
+    dc=cmd('decision','text');dc.add_argument('--task',help='comma-separated task IDs it answers');dc.add_argument('--by',default='agent',help='owner or agent');dc.add_argument('--topic');cmd('claim','id','owner');cmd('release','id','lease','reason');cmd('submit','id','lease','evidence');cmd('review','id','reviewer','verdict','evidence');cmd('complete','id');b=cmd('block','id','lease','reason');b.add_argument('--kind',choices=BLOCK_KINDS,default='dependency');b.add_argument('--fix',help='existing task that resolves a dependency block');cmd('unblock','id','reason');cmd('recover','id','reason');cmd('attach-dep','id','dependency');cmd('reopen','id','reason');cmd('cancel','id','reason');cmd('rephase','id','phase');cmd('assign','id','model');cmd('split','id','file');cmd('merge','keep','drop');sp=cmd('supersede','id','keep');sp.add_argument('--reason',default='superseded');cmd('followup','id','text');cmd('priorities','file')
     a=p.parse_args(); c=a.cmd
     if c=='scan':result=scan()
-    elif c in ('status','ready','list','show','validate'):
+    elif c in ('status','ready','list','show','validate','audit'):
         s=read();validate(s)
         if c=='status':result=stats(s)
+        elif c=='audit':result=audit(s)
         elif c=='ready':result=[brief(s,t) for t in sorted(s['tasks'].values(),key=lambda z:(-z.get('priority',50),z['id'])) if ready(s,t) and capacity(s,t['model']) and not any(conflict(t['files'],r['files']) for r in active(s))]
         elif c=='list':
             sts=[x.strip() for x in (a.status or '').split(',') if x.strip()];require(all(x in STATUSES for x in sts),'--status must be one of '+', '.join(STATUSES))
@@ -301,6 +328,23 @@ def main():
                 if keep['status'] in ('planned','blocked'):
                     keep['deps']=[d for d in dict.fromkeys(keep['deps']+drop['deps']) if d not in (a.keep,a.drop)];keep['files']=list(dict.fromkeys(keep['files']+drop['files']));keep['acceptance']=list(dict.fromkeys(keep['acceptance']+drop['acceptance']))
                 keep['updated']=now();drop.update(status='cancelled',lease=None,owner=None,updated=now(),merged_into=a.keep);event(s,c,a.drop,into=a.keep);result['merged']={'kept':a.keep,'dropped':a.drop}
+            elif c=='supersede':
+                # Replaces a task with another one, even while claimed: the lease is released here, so no agent has to be asked.
+                # Dependents move to the new task; a planned/blocked replacement absorbs the old scope. A late submit from the old lease is refused.
+                old,keep=ts[a.id],ts[a.keep];require(a.id!=a.keep,'Choose two different tasks');require(old['status']!='done','Done tasks cannot be superseded');require(keep['status']!='cancelled','Replacement task is cancelled')
+                require(a.reason.strip(),'Give a --reason')
+                for o in ts.values():
+                    if a.id in o['deps']:o['deps']=[d for d in dict.fromkeys(a.keep if x==a.id else x for x in o['deps']) if d!=o['id']]
+                if keep['status'] in ('planned','blocked'):
+                    keep['deps']=[d for d in dict.fromkeys(keep['deps']+old['deps']) if d not in (a.keep,a.id)];keep['files']=list(dict.fromkeys(keep['files']+old['files']));keep['acceptance']=list(dict.fromkeys(keep['acceptance']+old['acceptance']));keep['updated']=now()
+                old.update(status='cancelled',lease=None,owner=None,updated=now(),superseded_by=a.keep,superseded_reason=a.reason.strip()[:500])
+                event(s,c,a.id,into=a.keep,reason=a.reason.strip()[:500]);result['superseded']={'old':a.id,'by':a.keep}
+            elif c=='followup':
+                # A non-blocking review note becomes a planned task instead of being dropped.
+                src=ts[a.id];text=a.text.strip();require(0<len(text)<=500,'Give follow-up text of 1..500 characters')
+                fid=f"{a.id}-F{sum(1 for k in ts if k.startswith(a.id+'-F'))+1}";require(ID.fullmatch(fid) and fid not in ts,'Follow-up ID collision')
+                ts[fid]=task_from({'id':fid,'title':text[:120],'description':text,'why':'Follow-up from '+a.id+': non-blocking review note','acceptance':['Resolve the follow-up note from '+a.id],'files':src['files'],'model':src['model'],'risk':'normal','priority':src['priority'],'phase':src['phase']})
+                event(s,c,a.id,followup=fid);result['followup']=fid
             else:
                 t=ts[a.id];status=t['status'];t['updated']=now()
                 if c=='priority':
@@ -326,7 +370,9 @@ def main():
                     t['lease']=None
                     if c=='release':t['owner']=None
                 elif c=='review':
-                    require(status=='review','Task not in review');require(a.reviewer!=t['owner'],'Owner cannot review own work');require(a.verdict in ('pass','fail') and a.evidence.strip(),'Review needs verdict and evidence');t['reviews'].append({'at':now(),'reviewer':a.reviewer,'verdict':a.verdict,'evidence':a.evidence})
+                    require(status=='review','Task not in review');require(a.reviewer!=t['owner'],'Owner cannot review own work');require(a.verdict in ('pass','fail') and a.evidence.strip(),'Review needs verdict and evidence')
+                    # Reviewers cite where they looked, or the raw run result; a bare verdict is not evidence.
+                    require(re.search(r'[\w./\\-]+\.\w+:\d+',a.evidence) or re.search(r'exit[ =:]*\d+|\b\d+ (tests?|passed|failed|assertions?)\b',a.evidence,re.I),'Review evidence needs a file:line reference or raw run output (exit code or test counts)');t['reviews'].append({'at':now(),'reviewer':a.reviewer,'verdict':a.verdict,'evidence':a.evidence})
                 elif c=='complete':
                     require(status=='review' and t['evidence'],'Submit evidence first');latest={r['reviewer']:r for r in t['reviews']};needed=load(ENV)['review_quorum'][t['risk']];require(len(latest)>=needed and all(r['verdict']=='pass' for r in latest.values()),'Review quorum not met or failed review remains');require(all(ts[d]['status']=='done' for d in t['deps']),'Unfinished dependency');
                     from quality import assert_test_gate

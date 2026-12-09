@@ -373,7 +373,27 @@ def repin_step(out, mode):
         return
     res = repin(target)
     out['repin'] = res
+    if res.get('repinned'):
+        try:
+            out['adapt_request'] = write_adapt_request(res.get('from'), res.get('to'))['instruction']
+        except OSError:
+            pass
     save_cache(pending_repin=None, pending_reason=None)
+
+
+# ---- adapter request ----------------------------------------------------------------------------------------
+
+ADAPT_INSTRUCTION = 'use the update-adapter agent on .forgeloop/runtime/update/*'
+
+
+def write_adapt_request(frm=None, to=None):
+    """Write runtime/update/adapt-request.json (the trigger for the update-adapter agent) and return it."""
+    c = read_cache()
+    req = {'requested_at': now_iso(), 'instruction': ADAPT_INSTRUCTION, 'from': frm or c.get('previous') or c.get('current'),
+           'to': to or harness.version(ROOT), 'changelog': '.forgeloop/runtime/update.json',
+           'stage': '.forgeloop/runtime/update', 'report': '.forgeloop/runtime/update/adaptation-report.md', 'agent': 'update-adapter'}
+    harness.write_json(P / 'runtime/update/adapt-request.json', req)
+    return req
 
 
 # ---- the daily run ------------------------------------------------------------------------------------------

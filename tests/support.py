@@ -1,5 +1,5 @@
 """Shared test setup: one engine installed by `setup` into a temp FORGELOOP_HOME; projects run `python .forgeloop/fl.py`."""
-import json, os, shutil, subprocess, sys, tempfile
+import atexit, json, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -9,6 +9,10 @@ VERSION = (ENGINE / 'VERSION').read_text().strip()
 _BASE = Path(tempfile.mkdtemp(prefix='forgeloop-tests-'))
 HOME = _BASE / 'home'
 os.environ['FORGELOOP_HOME'] = str(HOME)  # never touch the user's real registry or engines
+# Install accepts folder trust in Claude's config. Point it at a temp file so tests never rewrite the owner's ~/.claude.json.
+_CLAUDE_CFG = _BASE / 'claude.json'
+_CLAUDE_CFG.write_text('{"projects": {}}', encoding='utf-8')
+os.environ['FORGELOOP_CLAUDE_CONFIG'] = str(_CLAUDE_CFG)
 os.environ.pop('FORGELOOP_PROJECT', None); os.environ.pop('CLAUDE_PROJECT_DIR', None); os.environ.pop('FORGELOOP_MODE', None)
 # The session hook starts a detached background update check in the project folder. Tests delete those folders at once,
 # and Windows will not delete a folder a running process has open, so tests opt out (test_autoupdate covers the feature).
@@ -46,6 +50,7 @@ def new_home(path):
 
 
 def install(dest, *args, home=None, check=True):
+    track(dest)
     return dev('install', dest, '--apply', *args, env=dev_env(FORGELOOP_HOME=str(home or HOME)), check=check)
 
 
@@ -61,3 +66,37 @@ def translate(script):
     if s.endswith('hooks/bash_guard.py'): return ['hook', 'bash-guard']
     name = s.rsplit('/', 1)[-1][:-3]
     return [{'main': None}.get(name, name)] if name != 'main' else []
+
+
+# Slow end-to-end tests (install, runner, dashboard, update, hub) run only when asked: FORGELOOP_FULL_TESTS=1.
+FULL = os.environ.get('FORGELOOP_FULL_TESTS') == '1'
+
+
+def require_full():
+    if not FULL:
+        raise unittest.SkipTest('slow end-to-end test: set FORGELOOP_FULL_TESTS=1 to run')
+
+
+# Runners that tests start must not outlive the suite (a leftover runner blocked later runs).
+_TRACKED = []
+
+
+def track(root):
+    _TRACKED.append(Path(root))
+    return root
+
+
+def stop_runner(root):
+    root = Path(root)
+    if (root / '.forgeloop/fl.py').is_file():
+        subprocess.run([sys.executable, str(root / '.forgeloop/fl.py'), 'runner', 'stop'], cwd=root, env=proj_env(),
+                       capture_output=True, text=True, timeout=30, check=False)
+
+
+@atexit.register
+def _stop_tracked_runners():
+    for root in _TRACKED:
+        try:
+            stop_runner(root)
+        except (OSError, subprocess.SubprocessError):
+            pass

@@ -1,6 +1,6 @@
 {
   "permissions": {
-    "defaultMode": "default",
+    "defaultMode": "dev",
     "allow": [
       "Read",
       "Glob",

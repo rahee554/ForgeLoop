@@ -1,3 +1,5 @@
+import support
+support.require_full()  # slow end-to-end: set FORGELOOP_FULL_TESTS=1 to run
 import json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
 

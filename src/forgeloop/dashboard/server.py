@@ -71,6 +71,9 @@ def runner_state():
                 f.seek(max(0,log.stat().st_size-60000));lines=f.read().decode('utf-8','replace').splitlines()[1:]
             st['log_tail']=[_r._short(l) for l in lines if l.strip()][-30:]
         except Exception:pass
+    try:
+        import runnersession as _rs,runner as _r;st['session']=_rs.info(P/'runtime/runner',_r.alive,P)
+    except Exception:st['session']={'alive':False,'session_id':None,'model':'haiku'}
     st['clis']={c:bool(shutil.which(c)) for c in ('claude','codex')}
     try:
         import runner as _r;st['trusted'],st['trust_note']=_r.trusted('claude')
@@ -177,6 +180,33 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith('/api/tests/runs/'):return testruns.get(path.rsplit('/',1)[1],int(q.get('tail',400)))
         if path=='/api/logs':return {'sources':logview.sources()}
         return logview.read(path.rsplit('/',1)[1],q.get('file'),int(q.get('tail',300)),q.get('q',''))
+    def api_get070(self,path,q):
+        import runnerchat,api070
+        rdir=P/'runtime/runner'
+        if path=='/api/runner':return runner_state()
+        if path=='/api/runner/log':
+            n=int(q.get('lines',200));require(n>=1,'lines must be positive');n=min(n,1000)
+            try:log=json.loads((rdir/'runner.json').read_text(encoding='utf-8')).get('log')
+            except (OSError,ValueError):log=None
+            require(log,'No runner log available')
+            return {'lines':runnerchat.tail_log(log,P/'runtime',n),'log':Path(log).name}
+        if path=='/api/runner/chat':
+            import runnersession;return {'messages':runnersession.transcript_chat(rdir,300)}
+        if path=='/api/mcp/status':return api070.mcp_status(ROOT)
+        if path=='/api/update':return api070.update_info(P,(P/'VERSION').read_text().strip() if (P/'VERSION').exists() else '')
+        return api070.read_settings(P)
+    def post070(self,x):
+        """New 0.7 POST routes. Returns the JSON-able result, or None when the path is not one of them."""
+        import runnerchat,api070
+        if self.path=='/api/runner/message':
+            require(isinstance(x,dict),'JSON object required');rec=runnerchat.add_message(P/'runtime/runner',x.get('text'));return {'ok':True,'id':rec['id'],'ts':rec['ts']}
+        if self.path=='/api/update/apply':
+            r=subprocess.run(cli_argv('update','apply','--mode','global'),cwd=ROOT,env=cli_env(),capture_output=True,text=True,timeout=300)
+            require(r.returncode==0,(r.stderr or r.stdout).strip()[-400:] or 'Update failed')
+            try:return json.loads(r.stdout)
+            except ValueError:return {'ok':True,'output':r.stdout.strip()[-2000:]}
+        if self.path=='/api/settings' and isinstance(x,dict) and 'total' not in x:return api070.write_settings(P,x)
+        return None
     def websocket(self,query):
         """RFC 6455 endpoint: a full snapshot on connect (or the missed deltas when ?since=SEQ&epoch=E still fits), then deltas."""
         from urllib.parse import parse_qs
@@ -241,6 +271,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.websocket(urlsplit(self.path).query);return
             elif path=='/api/state':
                 data=json.dumps(build_state(),ensure_ascii=False).encode();mime='application/json'
+            elif path in ('/api/runner','/api/runner/log','/api/runner/chat','/api/mcp/status','/api/update','/api/settings'):
+                from urllib.parse import parse_qs
+                q={k:v[0] for k,v in parse_qs(urlsplit(self.path).query).items()}
+                try:data=json.dumps(self.api_get070(path,q),ensure_ascii=False).encode()
+                except (ValueError,TypeError) as exc:self.send_error(400,str(exc));return
+                mime='application/json'
             elif path in ('/api/status','/api/startable','/api/tests/runs','/api/tests/command','/api/logs') or path.startswith(('/api/tests/runs/','/api/logs/')):
                 from urllib.parse import parse_qs
                 q={k:v[0] for k,v in parse_qs(urlsplit(self.path).query).items()}
@@ -258,7 +294,14 @@ class Handler(BaseHTTPRequestHandler):
         expected=f'http://127.0.0.1:{self.server.server_port}'
         if self.headers.get('Host')!=expected.removeprefix('http://') or self.headers.get('Origin')!=expected or not secrets.compare_digest(self.headers.get('X-Project-Token',''),TOKEN):self.send_error(403);return
         try:
-            require(self.headers.get('Content-Type')=='application/json','JSON required');n=int(self.headers.get('Content-Length',0));require(0<n<=8192,'Invalid length');x=json.loads(self.rfile.read(n))
+            require(self.headers.get('Content-Type')=='application/json','JSON required');n=int(self.headers.get('Content-Length',0))
+            if self.path in ('/api/runner/start','/api/runner/stop','/api/update/apply') and n==0:x={}
+            else:require(0<n<=(32768 if self.path=='/api/runner/message' else 8192),'Invalid length');x=json.loads(self.rfile.read(n))
+            if self.path in ('/api/runner/start','/api/runner/stop'):
+                require(isinstance(x,dict),'JSON object required');x={**x,'action':self.path.rsplit('/',1)[1]};self.path='/api/runner'
+            res=self.post070(x)
+            if res is not None:
+                body=json.dumps(res,ensure_ascii=False).encode();self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
             if self.path in ('/api/runner','/api/unblock','/api/decision','/api/answer'):
                 if self.path=='/api/runner':
                     require(x.get('action') in ('start','stop'),'action must be start or stop');args=[x['action']]

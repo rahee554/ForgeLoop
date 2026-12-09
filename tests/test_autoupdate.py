@@ -7,6 +7,7 @@ every test copies that home and a project pinned to 9.1.0, then runs `fl.py upda
 import json, os, shutil, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 import support
+support.require_full()  # slow end-to-end: set FORGELOOP_FULL_TESTS=1 to run
 
 BASE = Path(tempfile.mkdtemp(prefix='forgeloop-autoupdate-'))
 GIT = ['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false']

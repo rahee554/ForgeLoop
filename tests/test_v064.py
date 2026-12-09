@@ -2,6 +2,7 @@
 import json, sys, tempfile, unittest
 from pathlib import Path
 import support
+support.require_full()  # slow end-to-end: set FORGELOOP_FULL_TESTS=1 to run
 
 sys.path[:0] = [str(support.SRC), str(support.ENGINE / 'core')]
 import agent_manager

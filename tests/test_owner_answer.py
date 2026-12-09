@@ -2,6 +2,7 @@
 import json, subprocess, sys, tempfile, unittest, urllib.request
 from pathlib import Path
 import support
+support.require_full()  # slow end-to-end: set FORGELOOP_FULL_TESTS=1 to run
 
 
 class OwnerAnswer(unittest.TestCase):

@@ -3,6 +3,8 @@
 Offline: the repo is copied to a temp dir and installed with --no-build-isolation --no-deps, so setuptools must be importable by
 the interpreter running the tests (its folder is put on PYTHONPATH for the pip step). Otherwise the test is skipped.
 """
+import support
+support.require_full()  # slow end-to-end: set FORGELOOP_FULL_TESTS=1 to run
 import json, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 

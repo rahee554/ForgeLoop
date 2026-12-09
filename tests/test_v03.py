@@ -2,6 +2,7 @@
 import json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
 import support
+support.require_full()  # slow end-to-end: set FORGELOOP_FULL_TESTS=1 to run
 ROOT = support.REPO
 sys.path.insert(0, str(support.ENGINE / 'integrations/claude/hooks'))
 import bash_guard

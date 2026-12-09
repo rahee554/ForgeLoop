@@ -1,7 +1,7 @@
 """Keep this project's ForgeLoop current.
 
   update check [--force] [--from PATH]   pinned version vs the newest installed engine and the source repo
-                                         (daily, cached); prints whether an update exists
+                                         (daily, cached); prints whether an update exists; writes runtime/update.json with the changelog sections between the two
   update apply [--to VERSION] [--from PATH] [--dry-run] [--mode global]
                                          re-pin .forgeloop/VERSION and refresh the managed project files the project
                                          has not edited (protocols, chosen agents and skills, fl.py, CLAUDE.md);
@@ -11,6 +11,7 @@
   update adopt [--from REPO]             record an install made before 0.5 so later updates are safe
   update status                          automatic-update mode, channel, installed engines, pending re-pin, rollback target
   update auto off|install|patch          set this project's automatic-update mode (default patch; see docs/INSTALL.md)
+  update adapt                           print the instruction for the update-adapter agent and write runtime/update/adapt-request.json
   update rollback                        re-pin to the version before the last re-pin
   update auto-run [--machine] [--force]  what the session-start hook runs: fetch tagged releases of the recorded repo and
                                          install them side by side; patch mode also re-pins to a newer patch of this minor
@@ -50,18 +51,72 @@ def engine_at(path):
     return None
 
 
-def latest_from(src):
-    """(version, where): newest of the installed engines, the source repo, else the newest vX.Y.Z tag of the remote."""
+def source_version(path):
+    """Version of a ForgeLoop checkout or engine folder from its own VERSION file (not a project's .forgeloop/VERSION)."""
+    p = Path(path)
+    for rel in ('src/forgeloop/VERSION', 'forgeloop/VERSION', 'VERSION'):
+        try:
+            return (p / rel).read_text(encoding='utf-8').strip()
+        except OSError:
+            pass
+    return ''
+
+
+def latest_info(src=None):
+    """{'latest', 'where', 'offline', 'sources'}: the newest of the installed engines, the recorded source checkout and its
+    git remote (newest vX.Y.Z tag). offline: a source was recorded but none of it could be read."""
     info = autoupdate.source_info() or harness.load_json(P / 'source.json') or {}  # what setup recorded in engines/<VERSION>/source.json
     cands = [(v, str(e)) for v, e in engines().items()]
     path = Path(src) if src else (Path(info['source']) if info.get('source') else None)
-    if path and path.is_dir() and harness.version(path):
-        cands.append((harness.version(path), str(path)))
-    elif info.get('repo'):
-        cands += [(t[1:], info['repo']) for t in (autoupdate.ls_remote(info['repo']) or {})]
+    local = bool(path and path.is_dir() and source_version(path))
+    if local:
+        cands.append((source_version(path), str(path)))
+    remote = None
+    if not src and info.get('repo'):
+        remote = autoupdate.ls_remote(info['repo'])
+        if remote:
+            cands += [(t[1:], info['repo']) for t in remote]
     if src:  # an explicit source wins the comparison
         cands = [c for c in cands if c[1] == str(path)] or cands
-    return max(cands, key=lambda c: harness.vtuple(c[0])) if cands else (None, None)
+    offline = bool(info.get('repo') or info.get('source')) and not src and not local and not remote
+    best = max(cands, key=lambda c: harness.vtuple(c[0])) if cands else (None, None)
+    return {'latest': best[0], 'where': best[1], 'offline': offline, 'source_dir': str(path) if local else None}
+
+
+def latest_from(src):
+    r = latest_info(src)
+    return r['latest'], r['where']
+
+
+def parse_changelog(text):
+    """[{'version', 'heading', 'bullets'}] for each '## X.Y.Z' section of a CHANGELOG.md, newest first as written."""
+    out = []
+    for line in text.splitlines():
+        m = re.match(r'^##\s+(.*)$', line)
+        if m:
+            v = re.search(r'\d+\.\d+\.\d+', m.group(1))
+            out.append({'version': v.group(0) if v else '', 'heading': line.strip(), 'bullets': []})
+        elif out and line.startswith(('- ', '* ')):
+            out[-1]['bullets'].append(line[2:].strip())
+        elif out and line.startswith('  ') and line.strip() and out[-1]['bullets']:
+            out[-1]['bullets'][-1] += ' ' + line.strip()
+    return out
+
+
+def changelog_between(cur, latest, dirs):
+    """Sections newer than cur and not newer than latest, from the first readable CHANGELOG.md in dirs."""
+    for d in dirs:
+        if not d:
+            continue
+        d = Path(d)
+        for f in (d / 'CHANGELOG.md', d.parent.parent / 'CHANGELOG.md' if d.name == 'forgeloop' and d.parent.name == 'src' else None):
+            if f and f.is_file():
+                try:
+                    secs = parse_changelog(f.read_text(encoding='utf-8'))
+                except OSError:
+                    continue
+                return [s for s in secs if s['version'] and harness.vtuple(cur) < harness.vtuple(s['version']) <= harness.vtuple(latest)]
+    return []
 
 
 def check(force=False, src=None):
@@ -69,13 +124,21 @@ def check(force=False, src=None):
     if not force and not src and time.time() - cached.get('epoch', 0) < DAY:
         return cached
     cur = harness.version(ROOT)
-    latest, where = latest_from(src)
-    res = {'epoch': time.time(), 'offline': False, 'checked_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'current': cur,
-           'latest': latest, 'source': where, 'available': bool(latest) and harness.vtuple(latest) > harness.vtuple(cur)}
-    if res['available'] and not engine_at(where or ''):
-        res['note'] = 'Newer version in the source repo: pull it and run `forgeloop.cmd setup` there, then `fl.py update apply`'
+    r = latest_info(src); latest, where = r['latest'], r['where']
+    avail = bool(latest) and harness.vtuple(latest) > harness.vtuple(cur)
+    res = {'epoch': time.time(), 'offline': r['offline'], 'checked_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'current': cur,
+           'latest': latest, 'source': where, 'available': avail, 'changelog': []}
+    if avail:
+        res['changelog'] = changelog_between(cur, latest, [where, r['source_dir']])
+        if not engine_at(where or ''):
+            res['note'] = 'Newer version in the source repo: pull it and run `forgeloop.cmd setup` there, then `fl.py update apply`'
     harness.write_json(CACHE, {**cached, **res})  # keep previous / blocked_versions / pending_repin
     return res
+
+
+def adapt():
+    """Write the adapter request and return the instruction the coordinator runs."""
+    return autoupdate.write_adapt_request()
 
 
 def selection():
@@ -225,7 +288,12 @@ def apply(to, src, dry, mode):
         out['settings_regenerated'] = r.returncode == 0
         if r.returncode:
             out['settings_error'] = (r.stderr or r.stdout)[-400:]
-        check(force=True)
+        res = check(force=True)
+        if before and before != VERSION:  # the adapter reads what changed between the old pin and the new one
+            info = autoupdate.source_info()
+            cl = changelog_between(before, VERSION, [ENGINE, info.get('source')])
+            harness.write_json(CACHE, {**(harness.load_json(CACHE) or {}), 'changelog': cl, 'changelog_from': before, 'changelog_to': VERSION})
+            out['changelog_sections'] = len(cl)
     return out
 
 
@@ -274,7 +342,7 @@ def set_auto(mode):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('cmd', nargs='?', default='apply', choices=['check', 'apply', 'adopt', 'status', 'auto', 'rollback', 'auto-run'])
+    ap.add_argument('cmd', nargs='?', default='apply', choices=['check', 'apply', 'adopt', 'status', 'auto', 'rollback', 'auto-run', 'adapt'])
     ap.add_argument('mode_arg', nargs='?', choices=['off', 'install', 'patch'], help='for `auto`: off | install | patch')
     ap.add_argument('--from', dest='src'); ap.add_argument('--to'); ap.add_argument('--force', action='store_true')
     ap.add_argument('--dry-run', action='store_true'); ap.add_argument('--mode', choices=['global'])
@@ -293,6 +361,8 @@ def main():
         r = autoupdate.rollback(); code = 0 if r.get('ok') else 1
     elif a.cmd == 'auto-run':
         r = autoupdate.run(a.machine, a.force)  # never fails: updates must not break a hook or a command
+    elif a.cmd == 'adapt':
+        print(adapt()['instruction']); return 0
     else:
         r = adopt(a.src)
     print(json.dumps(r, indent=2))

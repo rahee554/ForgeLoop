@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.2
+
+- **Superseding a claimed task:** `project supersede OLD NEW --reason "why"` cancels OLD even while it is claimed, releases its lease, and moves its dependents to NEW. A late submit from OLD's lease is refused. Projects that renamed or split work by re-creating tasks can now finish the swap without asking the agent to release it.
+- **Follow-ups:** `project followup ID "note"` turns a non-blocking review note into a planned task (`ID-F1`), so it is not lost.
+- **Test lock:** only one `quality run` executes at a time across agents. A second run is refused with the holder's name. `quality run ID --background` starts a long run detached; `quality status` shows `running_test`; `quality stop` ends only the run ForgeLoop recorded.
+- **Review evidence:** a review needs a file:line reference or raw run output (exit code or test counts). A bare verdict is refused.
+- **Clearer error:** "Test predates task claim" now says to claim, run `quality run`, then complete.
+- **Protocols:** `docs/protocols/review.md` and `testing.md` cover read-only reviewers, one test runner, background runs, follow-ups and not stopping other agents' processes. Projects receive these through the update adapter.
+- **Runner chat:** the chat follows the newest message as text arrives, and stays at the bottom unless the owner scrolls up to read earlier messages.
+- **Install and trust:** install no longer rewrites the owner's real `~/.claude.json` from tests, and a locked config is reported as a trust problem with the fix, instead of crashing the install.
+- **Test suite:** the default run is fast unit tests (about 10 seconds). The slow end-to-end tests (install, runner, dashboard, update, hub) run only with `FORGELOOP_FULL_TESTS=1`.
+
 ## 0.7.1
 
 - **CI:** the offline `pip install` test now installs `setuptools` and `wheel` before running. Windows 3.10 failed with `invalid command 'bdist_wheel'`. The test skips with a clear reason when `wheel` is missing, instead of failing.

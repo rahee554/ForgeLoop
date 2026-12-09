@@ -12,6 +12,8 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         python: ['3.10', '3.12']
     runs-on: ${{ matrix.os }}
+    env:
+      FORGELOOP_FULL_TESTS: '1'  # run the slow install, runner, update and hub tests too
     steps:
       - uses: actions/checkout@v4
         with:

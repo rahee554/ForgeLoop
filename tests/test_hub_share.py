@@ -1,4 +1,6 @@
 """Hub access rules: this computer never needs the token; other machines need it; share links are for this computer only."""
+import support
+support.require_full()  # slow end-to-end: set FORGELOOP_FULL_TESTS=1 to run
 import sys, unittest
 from pathlib import Path
 from types import SimpleNamespace

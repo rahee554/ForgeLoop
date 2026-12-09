@@ -49,11 +49,13 @@
           <div class="switcher-foot"><span id="switcher-status" role="status"></span><span><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> move · <kbd class="kbd">Enter</kbd> open · <kbd class="kbd">Esc</kbd> close</span></div>
         </div>
       </div>
+      <div class="statusbar" id="statusbar" role="group" aria-label="Engine and MCP status"></div>
       <div class="top-actions">
         <span class="live" id="live" data-state="connecting" role="status"><span class="live-dot" aria-hidden="true"></span><span id="live-text">Connecting</span></span>
         <button type="button" class="icon-btn" id="theme-btn" aria-label="Switch to dark theme"></button>
       </div>
     </header>
+    <div id="update-banner" class="update-slot" hidden></div>
     <main id="content" tabindex="-1">
       <div class="page"><p class="muted">Loading ForgeLoop dashboard…</p></div>
       <noscript><p>The ForgeLoop dashboard needs JavaScript enabled.</p></noscript>

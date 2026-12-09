@@ -2,6 +2,7 @@
 import json, tempfile, unittest
 from pathlib import Path
 import support
+support.require_full()  # slow end-to-end: set FORGELOOP_FULL_TESTS=1 to run
 
 TASKS = [
     {'id': 'A-1', 'title': 'Build the parser', 'acceptance': ['parses'], 'files': ['src/parser/'], 'priority': 60},
